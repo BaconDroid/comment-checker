@@ -737,6 +737,11 @@ fn check_hook_input_given_exact_duplicate_comments_cites_the_earlier_line() {
         "{}",
         result.message
     );
+    assert!(
+        result.message.contains("keep one copy"),
+        "{}",
+        result.message
+    );
 }
 
 #[test]
@@ -798,6 +803,31 @@ fn check_hook_input_given_near_duplicates_cites_the_earlier_comment() {
     );
     assert!(
         !result.message.contains("reason=\"duplicate-comment\""),
+        "{}",
+        result.message
+    );
+}
+
+#[test]
+fn check_hook_input_given_near_duplicate_reports_without_advising_deletion() {
+    // given: two comments differing in one word, so neither is provably redundant
+    let content = "# the retry budget is finite and the queue drains slowly\nx = 1\n# the retry budget is finite and the queue drains very slowly\ny = 2\n";
+    let input = duplicate_payload(content, None);
+
+    // when
+    let result = check_hook_input(&input, "");
+
+    // then: the resemblance is reported, no deletion is prescribed
+    assert_eq!(result.exit_code, 2, "{}", result.message);
+    assert!(
+        result.message.contains(
+            "<comment line-number=\"3\" reason=\"near-duplicate-comment\" severity=\"low\">"
+        ),
+        "{}",
+        result.message
+    );
+    assert!(
+        !result.message.contains("keep one copy"),
         "{}",
         result.message
     );
