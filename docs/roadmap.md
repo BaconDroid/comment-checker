@@ -30,7 +30,6 @@ the same branch name in both repositories.
 
 | # | Item | Status |
 |:-:|:-----|:------|
-| D2 | A second OSS corpus beyond `eval/sf-corpus` (systemfsoftware, pinned `44e1c87`, Apache-2.0, already manifest-documented): pick a repository, record URL/license/HEAD/commit/path per payload outside the checkout, and diff it against the current binary. | later |
 
 
 ## Not adopted

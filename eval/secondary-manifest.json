@@ -1,0 +1,696 @@
+{
+  "schema": 1,
+  "description": "Secondary eval corpus of real file changes from an OSS repository. Payloads are not tracked; rebuild them with `python3 eval/build_secondary_corpus.py measure`.",
+  "generated_with": "eval/build_secondary_corpus.py select",
+  "payload_shape": "Write: committed content; Edit: parent -> commit on the same file",
+  "repos": [
+    {
+      "key": "flask",
+      "name": "pallets/flask",
+      "url": "https://github.com/pallets/flask",
+      "license": "BSD-3-Clause",
+      "language": "Python",
+      "head": "49943b5a94413a530761350f04e896f76e8d620e",
+      "clone_args": [],
+      "selection": {
+        "target_payloads": 120,
+        "pathspecs": [
+          ".bash",
+          ".c",
+          ".cc",
+          ".cpp",
+          ".cs",
+          ".css",
+          ".dart",
+          ".ex",
+          ".exs",
+          ".go",
+          ".h",
+          ".hs",
+          ".html",
+          ".java",
+          ".js",
+          ".jsx",
+          ".kt",
+          ".lua",
+          ".php",
+          ".py",
+          ".r",
+          ".rb",
+          ".rs",
+          ".scala",
+          ".sh",
+          ".sql",
+          ".svelte",
+          ".swift",
+          ".toml",
+          ".ts",
+          ".tsx",
+          ".vue",
+          ".yaml",
+          ".yml",
+          ".zig"
+        ],
+        "order": "newest-first, modified files only",
+        "max_files_per_commit": 2,
+        "non_merge": true
+      },
+      "caveats": [
+        "Write/Edit pairs only; added or deleted files are skipped",
+        "payloads are metadata; rebuild them with `measure`"
+      ],
+      "counts": {
+        "commits": 38,
+        "payloads": 120,
+        "write": 60,
+        "edit": 60,
+        "files": {
+          ".github/workflows/lock.yaml": 3,
+          ".github/workflows/pre-commit.yaml": 7,
+          ".github/workflows/publish.yaml": 3,
+          ".github/workflows/tests.yaml": 3,
+          ".pre-commit-config.yaml": 1,
+          "pyproject.toml": 6,
+          "src/flask/app.py": 9,
+          "src/flask/cli.py": 2,
+          "src/flask/ctx.py": 5,
+          "src/flask/helpers.py": 2,
+          "src/flask/sansio/app.py": 3,
+          "src/flask/sansio/scaffold.py": 1,
+          "src/flask/testing.py": 1,
+          "src/flask/views.py": 1,
+          "src/flask/wrappers.py": 1,
+          "tests/conftest.py": 1,
+          "tests/test_basic.py": 3,
+          "tests/test_blueprints.py": 1,
+          "tests/test_cli.py": 2,
+          "tests/test_reqctx.py": 2,
+          "tests/test_testing.py": 2,
+          "tests/test_views.py": 1
+        }
+      },
+      "payloads": [
+        {
+          "commit": "bfc8f983871dcadf0492578d9ab72d951b34c19c",
+          "kind": "write",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "bfc8f983871dcadf0492578d9ab72d951b34c19c",
+          "kind": "edit",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "f2ef7a553e800989f5e7c4ed4487dfd011c6dd40",
+          "kind": "write",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "f2ef7a553e800989f5e7c4ed4487dfd011c6dd40",
+          "kind": "edit",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "f2ef7a553e800989f5e7c4ed4487dfd011c6dd40",
+          "kind": "write",
+          "path": "src/flask/wrappers.py"
+        },
+        {
+          "commit": "f2ef7a553e800989f5e7c4ed4487dfd011c6dd40",
+          "kind": "edit",
+          "path": "src/flask/wrappers.py"
+        },
+        {
+          "commit": "d086db856be187255b8ec61ef409357393020f32",
+          "kind": "write",
+          "path": "src/flask/sansio/app.py"
+        },
+        {
+          "commit": "d086db856be187255b8ec61ef409357393020f32",
+          "kind": "edit",
+          "path": "src/flask/sansio/app.py"
+        },
+        {
+          "commit": "329c32b916938d33fec41f40eb7ed854bf0b3e2b",
+          "kind": "write",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "329c32b916938d33fec41f40eb7ed854bf0b3e2b",
+          "kind": "edit",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "329c32b916938d33fec41f40eb7ed854bf0b3e2b",
+          "kind": "write",
+          "path": "tests/test_testing.py"
+        },
+        {
+          "commit": "329c32b916938d33fec41f40eb7ed854bf0b3e2b",
+          "kind": "edit",
+          "path": "tests/test_testing.py"
+        },
+        {
+          "commit": "7689f98403e2c0b0bc8d1031e60f8cff2620e86a",
+          "kind": "write",
+          "path": ".github/workflows/tests.yaml"
+        },
+        {
+          "commit": "7689f98403e2c0b0bc8d1031e60f8cff2620e86a",
+          "kind": "edit",
+          "path": ".github/workflows/tests.yaml"
+        },
+        {
+          "commit": "7689f98403e2c0b0bc8d1031e60f8cff2620e86a",
+          "kind": "write",
+          "path": "pyproject.toml"
+        },
+        {
+          "commit": "7689f98403e2c0b0bc8d1031e60f8cff2620e86a",
+          "kind": "edit",
+          "path": "pyproject.toml"
+        },
+        {
+          "commit": "d73fa1cdcbd8b1465c151db8924ba58b1dd14e35",
+          "kind": "write",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "d73fa1cdcbd8b1465c151db8924ba58b1dd14e35",
+          "kind": "edit",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "d318b683471101618febed18996405ad26462110",
+          "kind": "write",
+          "path": "src/flask/helpers.py"
+        },
+        {
+          "commit": "d318b683471101618febed18996405ad26462110",
+          "kind": "edit",
+          "path": "src/flask/helpers.py"
+        },
+        {
+          "commit": "2a8a38b051fc248865730bf3511bf2e2ea325e81",
+          "kind": "write",
+          "path": "src/flask/views.py"
+        },
+        {
+          "commit": "2a8a38b051fc248865730bf3511bf2e2ea325e81",
+          "kind": "edit",
+          "path": "src/flask/views.py"
+        },
+        {
+          "commit": "89992954ec71b594b1b911f98977cdc8ad46a057",
+          "kind": "write",
+          "path": "src/flask/sansio/scaffold.py"
+        },
+        {
+          "commit": "89992954ec71b594b1b911f98977cdc8ad46a057",
+          "kind": "edit",
+          "path": "src/flask/sansio/scaffold.py"
+        },
+        {
+          "commit": "89992954ec71b594b1b911f98977cdc8ad46a057",
+          "kind": "write",
+          "path": "tests/test_basic.py"
+        },
+        {
+          "commit": "89992954ec71b594b1b911f98977cdc8ad46a057",
+          "kind": "edit",
+          "path": "tests/test_basic.py"
+        },
+        {
+          "commit": "7203feabf723edae0286ae5dc64fec8ac4c91735",
+          "kind": "write",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "7203feabf723edae0286ae5dc64fec8ac4c91735",
+          "kind": "edit",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "7203feabf723edae0286ae5dc64fec8ac4c91735",
+          "kind": "write",
+          "path": "tests/test_basic.py"
+        },
+        {
+          "commit": "7203feabf723edae0286ae5dc64fec8ac4c91735",
+          "kind": "edit",
+          "path": "tests/test_basic.py"
+        },
+        {
+          "commit": "de8429ffda8cfb54db175529e2bae72a24e1fa7e",
+          "kind": "write",
+          "path": "src/flask/testing.py"
+        },
+        {
+          "commit": "de8429ffda8cfb54db175529e2bae72a24e1fa7e",
+          "kind": "edit",
+          "path": "src/flask/testing.py"
+        },
+        {
+          "commit": "de8429ffda8cfb54db175529e2bae72a24e1fa7e",
+          "kind": "write",
+          "path": "tests/test_testing.py"
+        },
+        {
+          "commit": "de8429ffda8cfb54db175529e2bae72a24e1fa7e",
+          "kind": "edit",
+          "path": "tests/test_testing.py"
+        },
+        {
+          "commit": "81798b406f97ffe4795d2c9fc18db7db744a96dc",
+          "kind": "write",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "81798b406f97ffe4795d2c9fc18db7db744a96dc",
+          "kind": "edit",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "8b4fd5d18611e63080b826ecfefe8659dba7d2e4",
+          "kind": "write",
+          "path": "tests/test_blueprints.py"
+        },
+        {
+          "commit": "8b4fd5d18611e63080b826ecfefe8659dba7d2e4",
+          "kind": "edit",
+          "path": "tests/test_blueprints.py"
+        },
+        {
+          "commit": "8b4fd5d18611e63080b826ecfefe8659dba7d2e4",
+          "kind": "write",
+          "path": "tests/test_views.py"
+        },
+        {
+          "commit": "8b4fd5d18611e63080b826ecfefe8659dba7d2e4",
+          "kind": "edit",
+          "path": "tests/test_views.py"
+        },
+        {
+          "commit": "30d1c5d6fcbd62d9e902209d7a207f7510e9f5dc",
+          "kind": "write",
+          "path": ".github/workflows/tests.yaml"
+        },
+        {
+          "commit": "30d1c5d6fcbd62d9e902209d7a207f7510e9f5dc",
+          "kind": "edit",
+          "path": ".github/workflows/tests.yaml"
+        },
+        {
+          "commit": "30d1c5d6fcbd62d9e902209d7a207f7510e9f5dc",
+          "kind": "write",
+          "path": "pyproject.toml"
+        },
+        {
+          "commit": "30d1c5d6fcbd62d9e902209d7a207f7510e9f5dc",
+          "kind": "edit",
+          "path": "pyproject.toml"
+        },
+        {
+          "commit": "ff6fa22f4d961a28567db11430208b964620f511",
+          "kind": "write",
+          "path": ".github/workflows/lock.yaml"
+        },
+        {
+          "commit": "ff6fa22f4d961a28567db11430208b964620f511",
+          "kind": "edit",
+          "path": ".github/workflows/lock.yaml"
+        },
+        {
+          "commit": "ff6fa22f4d961a28567db11430208b964620f511",
+          "kind": "write",
+          "path": ".github/workflows/pre-commit.yaml"
+        },
+        {
+          "commit": "ff6fa22f4d961a28567db11430208b964620f511",
+          "kind": "edit",
+          "path": ".github/workflows/pre-commit.yaml"
+        },
+        {
+          "commit": "5ce121dd841e2dc2594d0ed3954278f4101d3521",
+          "kind": "write",
+          "path": "tests/conftest.py"
+        },
+        {
+          "commit": "5ce121dd841e2dc2594d0ed3954278f4101d3521",
+          "kind": "edit",
+          "path": "tests/conftest.py"
+        },
+        {
+          "commit": "5ce121dd841e2dc2594d0ed3954278f4101d3521",
+          "kind": "write",
+          "path": "tests/test_cli.py"
+        },
+        {
+          "commit": "5ce121dd841e2dc2594d0ed3954278f4101d3521",
+          "kind": "edit",
+          "path": "tests/test_cli.py"
+        },
+        {
+          "commit": "8285adf5a4f572dbf7a0a3b8f3a96ca0b19c50a4",
+          "kind": "write",
+          "path": ".github/workflows/lock.yaml"
+        },
+        {
+          "commit": "8285adf5a4f572dbf7a0a3b8f3a96ca0b19c50a4",
+          "kind": "edit",
+          "path": ".github/workflows/lock.yaml"
+        },
+        {
+          "commit": "8285adf5a4f572dbf7a0a3b8f3a96ca0b19c50a4",
+          "kind": "write",
+          "path": ".github/workflows/pre-commit.yaml"
+        },
+        {
+          "commit": "8285adf5a4f572dbf7a0a3b8f3a96ca0b19c50a4",
+          "kind": "edit",
+          "path": ".github/workflows/pre-commit.yaml"
+        },
+        {
+          "commit": "36e4a824f340fdee7ed50937ba8e7f6bc7d17f81",
+          "kind": "write",
+          "path": "src/flask/cli.py"
+        },
+        {
+          "commit": "36e4a824f340fdee7ed50937ba8e7f6bc7d17f81",
+          "kind": "edit",
+          "path": "src/flask/cli.py"
+        },
+        {
+          "commit": "954f5684e4841aad84a8eec7ace7b81a0d3f6831",
+          "kind": "write",
+          "path": ".pre-commit-config.yaml"
+        },
+        {
+          "commit": "954f5684e4841aad84a8eec7ace7b81a0d3f6831",
+          "kind": "edit",
+          "path": ".pre-commit-config.yaml"
+        },
+        {
+          "commit": "954f5684e4841aad84a8eec7ace7b81a0d3f6831",
+          "kind": "write",
+          "path": "src/flask/cli.py"
+        },
+        {
+          "commit": "954f5684e4841aad84a8eec7ace7b81a0d3f6831",
+          "kind": "edit",
+          "path": "src/flask/cli.py"
+        },
+        {
+          "commit": "9368fb3f3c52d74534d14c1bef03c79c103356cd",
+          "kind": "write",
+          "path": "src/flask/sansio/app.py"
+        },
+        {
+          "commit": "9368fb3f3c52d74534d14c1bef03c79c103356cd",
+          "kind": "edit",
+          "path": "src/flask/sansio/app.py"
+        },
+        {
+          "commit": "06ea505ce2b2042af26e96d35ebf159af7c0869d",
+          "kind": "write",
+          "path": "pyproject.toml"
+        },
+        {
+          "commit": "06ea505ce2b2042af26e96d35ebf159af7c0869d",
+          "kind": "edit",
+          "path": "pyproject.toml"
+        },
+        {
+          "commit": "06ea505ce2b2042af26e96d35ebf159af7c0869d",
+          "kind": "write",
+          "path": "src/flask/ctx.py"
+        },
+        {
+          "commit": "06ea505ce2b2042af26e96d35ebf159af7c0869d",
+          "kind": "edit",
+          "path": "src/flask/ctx.py"
+        },
+        {
+          "commit": "a31e6b73469cb2bf7eb8f70b5ff21f710fd2e23c",
+          "kind": "write",
+          "path": "tests/test_reqctx.py"
+        },
+        {
+          "commit": "a31e6b73469cb2bf7eb8f70b5ff21f710fd2e23c",
+          "kind": "edit",
+          "path": "tests/test_reqctx.py"
+        },
+        {
+          "commit": "b21425d6df207fec0c47e9563faa10a2819984ca",
+          "kind": "write",
+          "path": ".github/workflows/pre-commit.yaml"
+        },
+        {
+          "commit": "b21425d6df207fec0c47e9563faa10a2819984ca",
+          "kind": "edit",
+          "path": ".github/workflows/pre-commit.yaml"
+        },
+        {
+          "commit": "b21425d6df207fec0c47e9563faa10a2819984ca",
+          "kind": "write",
+          "path": ".github/workflows/tests.yaml"
+        },
+        {
+          "commit": "b21425d6df207fec0c47e9563faa10a2819984ca",
+          "kind": "edit",
+          "path": ".github/workflows/tests.yaml"
+        },
+        {
+          "commit": "83dbcb222a65a87741c9d96bb183f34528149269",
+          "kind": "write",
+          "path": ".github/workflows/pre-commit.yaml"
+        },
+        {
+          "commit": "83dbcb222a65a87741c9d96bb183f34528149269",
+          "kind": "edit",
+          "path": ".github/workflows/pre-commit.yaml"
+        },
+        {
+          "commit": "83dbcb222a65a87741c9d96bb183f34528149269",
+          "kind": "write",
+          "path": ".github/workflows/publish.yaml"
+        },
+        {
+          "commit": "83dbcb222a65a87741c9d96bb183f34528149269",
+          "kind": "edit",
+          "path": ".github/workflows/publish.yaml"
+        },
+        {
+          "commit": "91c6b3fecf36b1f04554e57cc4060ccb737a445d",
+          "kind": "write",
+          "path": "tests/test_reqctx.py"
+        },
+        {
+          "commit": "91c6b3fecf36b1f04554e57cc4060ccb737a445d",
+          "kind": "edit",
+          "path": "tests/test_reqctx.py"
+        },
+        {
+          "commit": "a197702e2cbcdd43c0d09296b3cea02efe16e407",
+          "kind": "write",
+          "path": ".github/workflows/pre-commit.yaml"
+        },
+        {
+          "commit": "a197702e2cbcdd43c0d09296b3cea02efe16e407",
+          "kind": "edit",
+          "path": ".github/workflows/pre-commit.yaml"
+        },
+        {
+          "commit": "a197702e2cbcdd43c0d09296b3cea02efe16e407",
+          "kind": "write",
+          "path": ".github/workflows/publish.yaml"
+        },
+        {
+          "commit": "a197702e2cbcdd43c0d09296b3cea02efe16e407",
+          "kind": "edit",
+          "path": ".github/workflows/publish.yaml"
+        },
+        {
+          "commit": "560c119e3dc33b35b9c57172fae521d99c2a1421",
+          "kind": "write",
+          "path": ".github/workflows/lock.yaml"
+        },
+        {
+          "commit": "560c119e3dc33b35b9c57172fae521d99c2a1421",
+          "kind": "edit",
+          "path": ".github/workflows/lock.yaml"
+        },
+        {
+          "commit": "560c119e3dc33b35b9c57172fae521d99c2a1421",
+          "kind": "write",
+          "path": ".github/workflows/pre-commit.yaml"
+        },
+        {
+          "commit": "560c119e3dc33b35b9c57172fae521d99c2a1421",
+          "kind": "edit",
+          "path": ".github/workflows/pre-commit.yaml"
+        },
+        {
+          "commit": "a29f88ce6f2f9843bd6fcbbfce1390a2071965d6",
+          "kind": "write",
+          "path": "src/flask/ctx.py"
+        },
+        {
+          "commit": "a29f88ce6f2f9843bd6fcbbfce1390a2071965d6",
+          "kind": "edit",
+          "path": "src/flask/ctx.py"
+        },
+        {
+          "commit": "a29f88ce6f2f9843bd6fcbbfce1390a2071965d6",
+          "kind": "write",
+          "path": "src/flask/helpers.py"
+        },
+        {
+          "commit": "a29f88ce6f2f9843bd6fcbbfce1390a2071965d6",
+          "kind": "edit",
+          "path": "src/flask/helpers.py"
+        },
+        {
+          "commit": "fbb6f0bc4c60a0bada0e03c3480d0ccf30a3c1df",
+          "kind": "write",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "fbb6f0bc4c60a0bada0e03c3480d0ccf30a3c1df",
+          "kind": "edit",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "fbb6f0bc4c60a0bada0e03c3480d0ccf30a3c1df",
+          "kind": "write",
+          "path": "src/flask/ctx.py"
+        },
+        {
+          "commit": "fbb6f0bc4c60a0bada0e03c3480d0ccf30a3c1df",
+          "kind": "edit",
+          "path": "src/flask/ctx.py"
+        },
+        {
+          "commit": "7b0088693ece1bd3a9238a6fdf56ed8df7a4d43b",
+          "kind": "write",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "7b0088693ece1bd3a9238a6fdf56ed8df7a4d43b",
+          "kind": "edit",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "a411a2434b09d9cbaa4074232b2c247d591bb655",
+          "kind": "write",
+          "path": "src/flask/ctx.py"
+        },
+        {
+          "commit": "a411a2434b09d9cbaa4074232b2c247d591bb655",
+          "kind": "edit",
+          "path": "src/flask/ctx.py"
+        },
+        {
+          "commit": "22d924701a6ae2e4cd01e9a15bbaf3946094af65",
+          "kind": "write",
+          "path": "pyproject.toml"
+        },
+        {
+          "commit": "22d924701a6ae2e4cd01e9a15bbaf3946094af65",
+          "kind": "edit",
+          "path": "pyproject.toml"
+        },
+        {
+          "commit": "c17f379390731543eea33a570a47bd4ef76a54fa",
+          "kind": "write",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "c17f379390731543eea33a570a47bd4ef76a54fa",
+          "kind": "edit",
+          "path": "src/flask/app.py"
+        },
+        {
+          "commit": "c17f379390731543eea33a570a47bd4ef76a54fa",
+          "kind": "write",
+          "path": "src/flask/ctx.py"
+        },
+        {
+          "commit": "c17f379390731543eea33a570a47bd4ef76a54fa",
+          "kind": "edit",
+          "path": "src/flask/ctx.py"
+        },
+        {
+          "commit": "27be9338405382445a7cb01151e084559b98d602",
+          "kind": "write",
+          "path": "pyproject.toml"
+        },
+        {
+          "commit": "27be9338405382445a7cb01151e084559b98d602",
+          "kind": "edit",
+          "path": "pyproject.toml"
+        },
+        {
+          "commit": "d98eb69a354158252854ed4a5c9778e03d089191",
+          "kind": "write",
+          "path": "tests/test_cli.py"
+        },
+        {
+          "commit": "d98eb69a354158252854ed4a5c9778e03d089191",
+          "kind": "edit",
+          "path": "tests/test_cli.py"
+        },
+        {
+          "commit": "e82db2ca3a22c9614c1987392c9cfaa8c6ce99ad",
+          "kind": "write",
+          "path": "src/flask/sansio/app.py"
+        },
+        {
+          "commit": "e82db2ca3a22c9614c1987392c9cfaa8c6ce99ad",
+          "kind": "edit",
+          "path": "src/flask/sansio/app.py"
+        },
+        {
+          "commit": "e82db2ca3a22c9614c1987392c9cfaa8c6ce99ad",
+          "kind": "write",
+          "path": "tests/test_basic.py"
+        },
+        {
+          "commit": "e82db2ca3a22c9614c1987392c9cfaa8c6ce99ad",
+          "kind": "edit",
+          "path": "tests/test_basic.py"
+        },
+        {
+          "commit": "663198d7b453ffdbe86d0e0238b1feafde6ce569",
+          "kind": "write",
+          "path": ".github/workflows/pre-commit.yaml"
+        },
+        {
+          "commit": "663198d7b453ffdbe86d0e0238b1feafde6ce569",
+          "kind": "edit",
+          "path": ".github/workflows/pre-commit.yaml"
+        },
+        {
+          "commit": "663198d7b453ffdbe86d0e0238b1feafde6ce569",
+          "kind": "write",
+          "path": ".github/workflows/publish.yaml"
+        },
+        {
+          "commit": "663198d7b453ffdbe86d0e0238b1feafde6ce569",
+          "kind": "edit",
+          "path": ".github/workflows/publish.yaml"
+        },
+        {
+          "commit": "976459f7cb35c8c3abc3a6e6a2728d76d1a0a5f2",
+          "kind": "write",
+          "path": "pyproject.toml"
+        },
+        {
+          "commit": "976459f7cb35c8c3abc3a6e6a2728d76d1a0a5f2",
+          "kind": "edit",
+          "path": "pyproject.toml"
+        }
+      ]
+    }
+  ]
+}
