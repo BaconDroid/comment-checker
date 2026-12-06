@@ -55,6 +55,27 @@ python3 eval/diff_vs_sf.py --sf /path/to/sf-checkout --root src --root tests
 Pin bump: update the commit in `sf-corpus/README.md`, re-copy `eval/corpus.json`, and triage the new
 group (2).
 
+## Secondary OSS corpus
+
+`build_secondary_corpus.py` (D2) measures the binary on real file changes from a **second**
+repository, outside the `sf` import. It records metadata only: `secondary-manifest.json` carries the
+source URL, licence, pinned `HEAD`, and the `commit`/`path` of every payload. Payloads are **not**
+committed - `measure` re-clones the pinned commit into `$TMPDIR/opencode/corpus-src` (outside the
+checkout) and rebuilds them.
+
+```bash
+# rewrite the manifest from a fresh clone
+python3 eval/build_secondary_corpus.py select --head <commit>
+
+# rebuild the payloads and run the current binary over them
+cargo build --release
+python3 eval/build_secondary_corpus.py measure --binary target/release/comment-checker
+```
+
+Both subcommands refuse to write inside the checkout. Like the rest of `eval/`, this is manual-only
+and is not part of the PR gate. The pinned source and payload counts live in
+`secondary-manifest.json`; `measure --json <path>` writes measured statistics outside the checkout.
+
 ## Reason metrics
 
 `COMMENT_CHECKER_METRICS=1` (exactly `1`) appends one `[check-comments] metrics: <reason> <count>` line per reason to stderr; withheld findings use `withheld-config:<reason>` and `withheld-confidence:<reason>` keys. Output, findings and exit codes are unchanged, and anything else leaves stderr byte-identical.

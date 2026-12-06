@@ -25,12 +25,12 @@ the same branch name in both repositories.
 
 | # | Item | Status |
 |:-:|:-----|:------|
+| C1 | `near-duplicate-comment` advises `keep one copy` on boilerplate pairs whose one differing word inverts the meaning. Measured on the secondary corpus: flask `sansio/scaffold.py` flags `at the beginning of each request` against `at the end of each request` (ratio 0.900), and `ctx.py` flags `The request object` against `The session object` (0.800). The 0.800 token threshold cannot see semantic inversion, so the advice would delete the distinction. Either raise the threshold or stop recommending deletion on this reason. | next |
 
 ## Block D - Evaluation
 
 | # | Item | Status |
 |:-:|:-----|:------|
-| D2 | A second OSS corpus beyond `eval/sf-corpus` (systemfsoftware, pinned `44e1c87`, Apache-2.0, already manifest-documented): pick a repository, record URL/license/HEAD/commit/path per payload outside the checkout, and diff it against the current binary. | later |
 
 
 ## Not adopted
