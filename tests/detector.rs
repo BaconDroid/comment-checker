@@ -266,6 +266,62 @@ fn detect_given_python_docstring_with_docstrings_returns_docstring() {
 }
 
 #[test]
+fn detect_given_multi_line_python_docstring_is_one_comment_carrying_its_body() {
+    // given: contract markup below the opening line, which is where it is normally written
+    let detector = CommentDetector::new();
+    let code = "def add(a, b):\n    \"\"\"Add two numbers.\n\n    Args:\n        a: first\n    \"\"\"\n    return a + b";
+
+    // when
+    let comments = detector.detect(code, "calc.py", true);
+
+    // then: one comment spans the whole docstring, so the markup is inside its text
+    let docstrings: Vec<_> = comments
+        .iter()
+        .filter(|comment| comment.comment_type == CommentType::Docstring)
+        .collect();
+    assert_eq!(docstrings.len(), 1, "{comments:?}");
+    assert!(docstrings[0].text.contains("Args:"), "{comments:?}");
+}
+
+#[test]
+fn detect_given_rust_doc_comment_is_a_docstring() {
+    // given: rustdoc sections are contract markup, which only a docstring can carry
+    let detector = CommentDetector::new();
+    let code = "/// # Panics\n/// Panics on bad UTF-8.\npub fn f() {}";
+
+    // when
+    let comments = detector.detect(code, "lib.rs", true);
+
+    // then: the block folds into one docstring, sections included
+    let docstrings: Vec<_> = comments
+        .iter()
+        .filter(|comment| comment.comment_type == CommentType::Docstring)
+        .collect();
+    assert_eq!(docstrings.len(), 1, "{comments:?}");
+    assert!(docstrings[0].is_docstring, "{comments:?}");
+    assert!(docstrings[0].text.contains("# Panics"), "{comments:?}");
+    assert!(
+        docstrings[0].text.contains("Panics on bad UTF-8"),
+        "{comments:?}"
+    );
+}
+
+#[test]
+fn detect_given_rust_plain_comment_is_not_a_docstring() {
+    // given
+    let detector = CommentDetector::new();
+    let code = "// a plain line comment\npub const C: usize = 1;";
+
+    // when
+    let comments = detector.detect(code, "lib.rs", true);
+
+    // then
+    assert_eq!(comments.len(), 1, "{comments:?}");
+    assert!(!comments[0].is_docstring, "{comments:?}");
+    assert_ne!(comments[0].comment_type, CommentType::Docstring);
+}
+
+#[test]
 fn detect_given_unsupported_extension_returns_empty_list() {
     // given
     let detector = CommentDetector::new();
