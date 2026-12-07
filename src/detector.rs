@@ -300,22 +300,105 @@ fn extract(
         row_offset,
     );
     if include_docstrings {
-        if let Some(docstring_query) = &runtime.docstring_query {
-            if !tree.root_node().has_error() {
-                comments.extend(docstrings_from_query(
-                    docstring_query,
-                    tree,
-                    source,
-                    file_path,
-                    &runtime.name,
-                    row_offset,
-                ));
-            }
-        } else if runtime.name == "python" {
-            comments.extend(python_docstrings(content, file_path, row_offset));
-        }
+        let docstrings = runtime.docstring_query.as_ref().map_or_else(
+            || {
+                if runtime.name == "python" {
+                    python_docstrings(content, file_path, row_offset)
+                } else {
+                    Vec::new()
+                }
+            },
+            |docstring_query| {
+                if tree.root_node().has_error() {
+                    Vec::new()
+                } else {
+                    docstrings_from_query(
+                        docstring_query,
+                        tree,
+                        source,
+                        file_path,
+                        &runtime.name,
+                        row_offset,
+                    )
+                }
+            },
+        );
+        merge_docstrings(&mut comments, docstrings, content);
     }
     comments
+}
+
+/// Land a docstring capture on the range the comment query already found.
+///
+/// Both queries match `/** ... */`, and `dedupe_by` keeps the first entry, so appending the
+/// docstring would lose to the plain capture. A plain capture is typed `Block`, and only a
+/// `Docstring` earns the contract-markup promotion, so losing here silences `@param` entirely.
+fn merge_docstrings(comments: &mut Vec<CommentInfo>, docstrings: Vec<CommentInfo>, content: &str) {
+    for docstring in docstrings {
+        let key = (docstring.line_number, docstring.normalized_text());
+        let existing = comments
+            .iter_mut()
+            .find(|comment| (comment.line_number, comment.normalized_text()) == key);
+        match existing {
+            Some(slot) => *slot = docstring,
+            None => comments.push(docstring),
+        }
+    }
+    group_rustdoc_blocks(comments, content);
+}
+
+/// Fold consecutive `///` lines into the one doc block rustdoc reads.
+///
+/// `# Panics` documents the whole item, so a block that carries it has to be a single comment
+/// for the sparing rule to see the section. Only contiguous byte ranges fold, which keeps
+/// `content[start..end] == text` exactly true for `locate_comment`.
+fn group_rustdoc_blocks(comments: &mut Vec<CommentInfo>, content: &str) {
+    let mut index = 0;
+    while index < comments.len() {
+        let start = index;
+        while index + 1 < comments.len() {
+            let current = &comments[index];
+            let next = &comments[index + 1];
+            let contiguous = match (current.byte_span, next.byte_span) {
+                (Some((_, current_end)), Some((next_start, _))) => current_end == next_start,
+                _ => false,
+            };
+            let rustdoc = current.comment_type == CommentType::Docstring
+                && next.comment_type == CommentType::Docstring
+                && current.text.trim_start().starts_with("///")
+                && next.text.trim_start().starts_with("///")
+                && next.line_number == current.line_number + 1;
+            if !(contiguous && rustdoc) {
+                break;
+            }
+            index += 1;
+        }
+        if index > start {
+            let first = &comments[start];
+            let last = &comments[index];
+            let (Some((first_start, _)), Some((_, last_end))) = (first.byte_span, last.byte_span)
+            else {
+                break;
+            };
+            let block = &content[first_start..last_end];
+            let line_number = first.line_number;
+            let file_path = first.file_path.clone();
+            let comment_type = first.comment_type;
+            let is_docstring = first.is_docstring;
+            comments[start] = CommentInfo {
+                text: block.to_owned(),
+                line_number,
+                file_path,
+                comment_type,
+                is_docstring,
+                byte_span: Some((first_start, last_end)),
+                ..comments[start].clone()
+            };
+            comments.drain(start + 1..=index);
+            index = start;
+        }
+        index += 1;
+    }
 }
 
 fn detects_injected(
@@ -414,34 +497,51 @@ fn docstrings_from_query(
     docstrings
 }
 
+/// Every Python triple-quoted docstring, as one comment spanning its delimiters.
+///
+/// Contract markup further down (`Args:`, `Returns:`) is then part of the text the sparing rule
+/// reads, and the closing delimiter is not a comment of its own.
 fn python_docstrings(content: &str, file_path: &str, row_offset: usize) -> Vec<CommentInfo> {
-    let mut offset = 0;
-    content
-        .split_inclusive('\n')
-        .enumerate()
-        .filter_map(|(index, line)| {
-            let body = line.strip_suffix('\n').unwrap_or(line);
-            let body = body.strip_suffix('\r').unwrap_or(body);
-            let trimmed = body.trim_start();
-            let comment =
-                (trimmed.starts_with("\"\"\"") || trimmed.starts_with("'''")).then(|| {
-                    let mut comment = CommentInfo::new(
-                        trimmed,
-                        index + 1 + row_offset,
-                        file_path,
-                        CommentType::Docstring,
-                        true,
-                    );
-                    if row_offset == 0 {
-                        let start = offset + (body.len() - trimmed.len());
-                        comment.byte_span = Some((start, start + trimmed.len()));
-                    }
-                    comment
-                });
-            offset += line.len();
-            comment
-        })
-        .collect()
+    let mut comments = Vec::new();
+    let mut pos = 0;
+    while pos < content.len() {
+        let line_end = content[pos..]
+            .find('\n')
+            .map_or(content.len(), |index| pos + index + 1);
+        let line = &content[pos..line_end];
+        let indent = line.len() - line.trim_start().len();
+        let trimmed = &line[indent..];
+        let delimiter = if trimmed.starts_with("\"\"\"") {
+            Some("\"\"\"")
+        } else if trimmed.starts_with("'''") {
+            Some("'''")
+        } else {
+            None
+        };
+        let Some(delimiter) = delimiter else {
+            pos = line_end;
+            continue;
+        };
+        let start = pos + indent;
+        let after_open = start + delimiter.len();
+        let end = content[after_open..]
+            .find(delimiter)
+            .map_or(content.len(), |index| after_open + index + delimiter.len());
+        // `locate_comment` rejects a comment whose bytes do not match its text exactly.
+        let mut comment = CommentInfo::new(
+            &content[start..end],
+            content[..start].matches('\n').count() + 1 + row_offset,
+            file_path,
+            CommentType::Docstring,
+            true,
+        );
+        if row_offset == 0 {
+            comment.byte_span = Some((start, end));
+        }
+        comments.push(comment);
+        pos = end;
+    }
+    comments
 }
 
 fn collect_injected_comments(

@@ -381,8 +381,6 @@ before the run.
 - in JavaScript, TypeScript, TSX, and Java, `/** ... */` docstrings are only inspected when the
   file parses cleanly; any parse error in the tree skips them silently. Python docstrings are
   line-based and unaffected.
-- every Python line starting with `"""`/`'''` is treated as its own comment, so the closing
-  delimiter line of a multi-line docstring can produce a spurious finding.
 - without `--strip` this is a detector: it does not rewrite, delete, or format comments. With
   `--strip` it removes only the comments it flags, following the rules above.
 
