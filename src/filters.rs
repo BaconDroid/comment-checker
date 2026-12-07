@@ -1419,12 +1419,19 @@ fn append_duplicate_findings(
         if config.exempts(file_path.as_str(), reason) {
             continue;
         }
+        // Identical text is provable, so consolidation is safe advice. A near-duplicate can
+        // differ in the word carrying the meaning ("beginning"/"end"), so it only reports.
+        let text = if exact {
+            format!(
+                "This comment repeats the flagged comment at line {earlier_line}; keep one copy."
+            )
+        } else {
+            format!("This comment nearly duplicates the flagged comment at line {earlier_line}.")
+        };
         extra.push((
             source_positions[index],
             CommentInfo {
-                text: format!(
-                    "This comment repeats the flagged comment at line {earlier_line}; keep one copy."
-                ),
+                text,
                 line_number: *line,
                 file_path: file_path.clone(),
                 comment_type: *comment_type,
