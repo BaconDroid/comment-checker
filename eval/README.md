@@ -52,8 +52,10 @@ cargo build --release -p comment-checker
 python3 eval/diff_vs_sf.py --sf /path/to/sf-checkout --root src --root tests
 ```
 
-Pin bump: update the commit in `sf-corpus/README.md`, re-copy `eval/corpus.json`, and triage the new
-group (2).
+Pin bump: update the commit in `sf-corpus/README.md`, re-copy `eval/corpus.json`, update `pin=` in
+`.github/workflows/sf-differential.yml`, and triage the new group (2). The workflow pin must be the
+full 40-character hash: `git fetch` resolves its refspec on the remote, which has no ref for an
+abbreviated hash.
 
 ## Secondary OSS corpus
 
