@@ -38,9 +38,10 @@ jobs:
             exit 0
           fi
           package="$(python3 -c 'import tomllib;print(tomllib.load(open("Cargo.toml","rb"))["package"]["name"])')"
+          pin=44e1c87f225545643560f0ae2309b6329a827bd2
           git clone --no-checkout --filter=blob:none https://github.com/systemfsoftware/comment-checker.git sf-checkout
-          git -C sf-checkout fetch --depth 1 origin 44e1c87
-          git -C sf-checkout checkout 44e1c87
+          git -C sf-checkout fetch --depth 1 origin "$pin"
+          git -C sf-checkout checkout "$pin"
           (cd sf-checkout && cargo build --release)
           python3 eval/diff_vs_sf.py --cc "target/release/${package}" \
-            --sf sf-checkout/target/release --root src --root tests
+            --sf sf-checkout --root src --root tests
