@@ -198,25 +198,33 @@ pub fn check_hook_input_from_reader<R: std::io::Read>(
     )
 }
 
+fn check_target(hook_input: &HookInput) -> Result<(&str, ToolKind), HookOutcome> {
+    let Some(tool) = classify_tool(&hook_input.tool_name) else {
+        return Err(HookOutcome::Skipped("Unsupported tool".to_owned()));
+    };
+    let file_path = hook_input.tool_input.file_path.as_str();
+    if file_path.is_empty() {
+        return Err(HookOutcome::Skipped("No file path provided".to_owned()));
+    }
+    if is_config_path(file_path, Some(hook_input.cwd.as_str())) {
+        return Err(HookOutcome::Findings(format_config_edit_message(file_path)));
+    }
+    if language_for_path(file_path).is_none() {
+        return Err(HookOutcome::Skipped("Non-code file".to_owned()));
+    }
+    Ok((file_path, tool))
+}
+
 fn evaluate(
     hook_input: &HookInput,
     custom_prompt: &str,
     include_docstrings: bool,
     min_confidence: Option<&str>,
 ) -> HookOutcome {
-    let Some(tool) = classify_tool(&hook_input.tool_name) else {
-        return HookOutcome::Skipped("Unsupported tool".to_owned());
+    let (file_path, tool) = match check_target(hook_input) {
+        Ok(target) => target,
+        Err(outcome) => return outcome,
     };
-    let file_path = hook_input.tool_input.file_path.as_str();
-    if file_path.is_empty() {
-        return HookOutcome::Skipped("No file path provided".to_owned());
-    }
-    if is_config_path(file_path, Some(hook_input.cwd.as_str())) {
-        return HookOutcome::Findings(format_config_edit_message(file_path));
-    }
-    if language_for_path(file_path).is_none() {
-        return HookOutcome::Skipped("Non-code file".to_owned());
-    }
     if exceeds_content_limit(tool, hook_input) {
         return HookOutcome::Skipped("File too large".to_owned());
     }
@@ -397,19 +405,10 @@ fn evaluate_strip(
     policy: StripPolicy,
     propose: bool,
 ) -> HookCheckResult {
-    if classify_tool(&hook_input.tool_name).is_none() {
-        return skip("Unsupported tool");
-    }
-    let file_path = hook_input.tool_input.file_path.as_str();
-    if file_path.is_empty() {
-        return skip("No file path provided");
-    }
-    if is_config_path(file_path, Some(hook_input.cwd.as_str())) {
-        return HookOutcome::Findings(format_config_edit_message(file_path)).into_result();
-    }
-    if language_for_path(file_path).is_none() {
-        return skip("Non-code file");
-    }
+    let (file_path, _) = match check_target(hook_input) {
+        Ok(target) => target,
+        Err(outcome) => return outcome.into_result(),
+    };
 
     let target = resolve_target_path(file_path, &hook_input.cwd);
     let content = match std::fs::read_to_string(&target) {

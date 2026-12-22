@@ -126,8 +126,7 @@ impl CommentDetector {
 
     /// Analyze an edit, keeping the historical `Vec` return for test and bench callers.
     ///
-    /// As with [`Self::detect`], an internal failure yields an empty list; the hook calls
-    /// [`Self::detect_edit_checked`].
+    /// As with [`Self::detect`], an internal failure yields an empty list.
     #[must_use]
     pub fn detect_edit(
         &self,
@@ -136,30 +135,20 @@ impl CommentDetector {
         file_path: &str,
         include_docstrings: bool,
     ) -> Vec<CommentInfo> {
-        Self::detect_edit_checked(old_string, new_string, file_path, include_docstrings)
-            .unwrap_or_default()
-    }
-
-    /// Analyze an edit: report only comments newly introduced by `new_string`, or why detection
-    /// could not run.
-    pub(crate) fn detect_edit_checked(
-        old_string: &str,
-        new_string: &str,
-        file_path: &str,
-        include_docstrings: bool,
-    ) -> DetectResult {
-        let comments = Self::detect_checked(new_string, file_path, include_docstrings)?;
+        let Ok(comments) = Self::detect_checked(new_string, file_path, include_docstrings) else {
+            return Vec::new();
+        };
         if old_string.is_empty() {
-            return Ok(comments);
+            return comments;
         }
         // Keep only comments that sit on a line the edit actually added, using an LCS over the old
         // and new lines. This is accurate for repeated/moved text, where a plain set-membership
         // check would drop a genuinely new comment whose text already appeared elsewhere.
         let added = engine::added_lines(old_string, new_string);
-        Ok(comments
+        comments
             .into_iter()
             .filter(|comment| added.contains(&comment.line_number.saturating_sub(1)))
-            .collect())
+            .collect()
     }
 }
 
