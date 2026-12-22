@@ -150,17 +150,96 @@ fn check_hook_input_given_config_path_spelling_resolves_to_the_root_config_only(
     std::fs::remove_dir_all(&outside).unwrap();
 }
 #[test]
-fn check_hook_input_given_clean_write_returns_pass() {
-    // given
-    let input =
-        r#"{"tool_name":"Write","tool_input":{"file_path":"test.py","content":"print(1)"}}"#;
+fn check_hook_input_simple_cases_report_expected_verdicts() {
+    for (payload, expected_exit, needle) in [
+        (
+            r#"{"tool_name":"Write","tool_input":{"file_path":"test.py","content":"print(1)"}}"#,
+            0,
+            Some("Success"),
+        ),
+        (
+            r##"{"toolName":"Write","toolInput":{"filePath":"test.py","content":"# comment\nprint(1)","edits":null}}"##,
+            2,
+            None,
+        ),
+        (
+            r##"{"tool_name":"Edit","tool_input":{"file_path":"test.py","old_string":"# note\nx = 1\n","new_string":"# note\nx = 1\n# note\n"}}"##,
+            2,
+            None,
+        ),
+        (
+            r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# comment-checker: allow\n# comment\nprint(1)"}}"##,
+            0,
+            Some("Suppressed by comment-checker: allow"),
+        ),
+        (
+            r#"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"x = \"comment-checker: allow\"\n# calculate the sum\n"}}"#,
+            2,
+            Some("reason=\"unnecessary-comment\""),
+        ),
+        (
+            r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# comment-checker: allow bdd -- the fixture waits for a real server\n# calculate the sum\n"}}"##,
+            0,
+            Some("Suppressed by comment-checker: allow"),
+        ),
+        (
+            r#"{"tool_name":"Edit","tool_input":{"file_path":"a.py","old_string":"print(1)\n","new_string":"print(1)\n# comment-checker: allow\n"}}"#,
+            2,
+            Some("reason=\"allow-added\""),
+        ),
+        (
+            r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# comment-checker: allow bdd --\n# calculate the sum\n"}}"##,
+            2,
+            Some("reason=\"allow-invalid\""),
+        ),
+        (
+            r##"{"tool_name":"Read","tool_input":{"file_path":"test.py","content":"# comment\nprint(1)"}}"##,
+            0,
+            None,
+        ),
+        (
+            r#"{"tool_name":"apply_patch","tool_input":{"file_path":"a.py","old_string":"print(1)\n","new_string":"print(1)\n# comment\n"}}"#,
+            2,
+            None,
+        ),
+        (
+            r##"{"tool_name":"write","tool_input":{"file_path":"a.py","content":"# comment\nprint(1)"}}"##,
+            2,
+            None,
+        ),
+        (
+            r#"{"tool_name":"Edit","tool_input":{"file_path":"a.py","edits":[{"old_string":"print(1)\n","new_string":"print(1)\n# comment\n"}]}}"#,
+            2,
+            None,
+        ),
+    ] {
+        // when
+        let result = check_hook_input(payload, "");
 
-    // when
-    let result = check_hook_input(input, "");
+        // then
+        assert_eq!(
+            result.exit_code, expected_exit,
+            "message: {}",
+            result.message
+        );
+        if let Some(needle) = needle {
+            assert!(
+                result.message.contains(needle),
+                "message: {}",
+                result.message
+            );
+        }
+    }
+}
 
-    // then
-    assert_eq!(result.exit_code, 0);
-    assert!(result.message.contains("Success"));
+#[test]
+fn check_hook_input_with_options_docstrings_toggle_controls_docstring_findings() {
+    let input = r#"{"tool_name":"Write","tool_input":{"file_path":"test.py","content":"\"\"\"doc\"\"\"\nprint(1)"}}"#;
+
+    for (include_docstrings, expected_exit) in [(false, 0), (true, 2)] {
+        let result = check_hook_input_with_options(input, "", include_docstrings);
+        assert_eq!(result.exit_code, expected_exit);
+    }
 }
 
 #[test]
@@ -202,42 +281,6 @@ fn detect_comments_json_given_python_comment_returns_comment_payload() -> serde_
 }
 
 #[test]
-fn check_hook_input_given_camel_case_keys_and_null_fields_parses() {
-    // given
-    let input = r##"{"toolName":"Write","toolInput":{"filePath":"test.py","content":"# comment\nprint(1)","edits":null}}"##;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 2);
-}
-
-#[test]
-fn check_hook_input_with_options_given_docstrings_disabled_returns_pass() {
-    // given
-    let input = r#"{"tool_name":"Write","tool_input":{"file_path":"test.py","content":"\"\"\"doc\"\"\"\nprint(1)"}}"#;
-
-    // when
-    let result = check_hook_input_with_options(input, "", false);
-
-    // then
-    assert_eq!(result.exit_code, 0);
-}
-
-#[test]
-fn check_hook_input_with_options_given_docstrings_enabled_exits_two() {
-    // given
-    let input = r#"{"tool_name":"Write","tool_input":{"file_path":"test.py","content":"\"\"\"doc\"\"\"\nprint(1)"}}"#;
-
-    // when
-    let result = check_hook_input_with_options(input, "", true);
-
-    // then
-    assert_eq!(result.exit_code, 2);
-}
-
-#[test]
 fn check_hook_input_given_commented_out_code_emits_the_severity_tier() {
     // given: a proven smell on a whole-file Write
     let input = r##"{"tool_name":"Write","tool_input":{"file_path":"test.py","content":"# x = 1;\nprint(2)\n"}}"##;
@@ -255,88 +298,6 @@ fn check_hook_input_given_commented_out_code_emits_the_severity_tier() {
     assert!(
         result.message.contains("severity=\"high\""),
         "{}",
-        result.message
-    );
-}
-
-#[test]
-fn check_hook_input_given_edit_adding_comment_with_repeated_text_exits_two() {
-    // given: the added `# note` is text that already existed later in old_string
-    let input = r##"{"tool_name":"Edit","tool_input":{"file_path":"test.py","old_string":"# note\nx = 1\n","new_string":"# note\nx = 1\n# note\n"}}"##;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 2);
-}
-
-#[test]
-fn check_hook_input_given_file_suppression_marker_skips() {
-    // given
-    let input = r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# comment-checker: allow\n# comment\nprint(1)"}}"##;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 0);
-    assert!(
-        result
-            .message
-            .contains("Suppressed by comment-checker: allow")
-    );
-}
-
-#[test]
-fn check_hook_input_given_marker_inside_a_string_literal_does_not_suppress() {
-    // given: the marker text is a Python string literal, not a comment
-    let input = r#"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"x = \"comment-checker: allow\"\n# calculate the sum\n"}}"#;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 2);
-    assert!(
-        result.message.contains("reason=\"unnecessary-comment\""),
-        "message: {}",
-        result.message
-    );
-}
-
-#[test]
-fn check_hook_input_given_marker_with_a_spared_class_and_justification_suppresses() {
-    // given
-    let input = r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# comment-checker: allow bdd -- the fixture waits for a real server\n# calculate the sum\n"}}"##;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 0);
-    assert!(
-        result
-            .message
-            .contains("Suppressed by comment-checker: allow"),
-        "message: {}",
-        result.message
-    );
-}
-
-#[test]
-fn check_hook_input_given_marker_added_by_the_edit_reports_allow_added() {
-    // given: the same edit introduces the marker and the code it would suppress
-    let input = r#"{"tool_name":"Edit","tool_input":{"file_path":"a.py","old_string":"print(1)\n","new_string":"print(1)\n# comment-checker: allow\n"}}"#;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 2);
-    assert!(
-        result.message.contains("reason=\"allow-added\""),
-        "message: {}",
         result.message
     );
 }
@@ -361,71 +322,6 @@ fn check_hook_input_given_marker_with_an_unknown_class_reports_allow_invalid() {
         "message: {}",
         result.message
     );
-}
-
-#[test]
-fn check_hook_input_given_marker_with_an_empty_justification_reports_allow_invalid() {
-    // given
-    let input = r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# comment-checker: allow bdd --\n# calculate the sum\n"}}"##;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 2);
-    assert!(
-        result.message.contains("reason=\"allow-invalid\""),
-        "message: {}",
-        result.message
-    );
-}
-
-#[test]
-fn check_hook_input_given_unknown_tool_skips() {
-    // given: a non-edit tool, which the hook matcher (Write|Edit|MultiEdit) never sends
-    let input = r##"{"tool_name":"Read","tool_input":{"file_path":"test.py","content":"# comment\nprint(1)"}}"##;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 0);
-}
-
-#[test]
-fn check_hook_input_given_apply_patch_adding_comment_exits_two() {
-    // given: the OpenCode plugin forwards `apply_patch`, which must be checked as an edit.
-    let input = r#"{"tool_name":"apply_patch","tool_input":{"file_path":"a.py","old_string":"print(1)\n","new_string":"print(1)\n# comment\n"}}"#;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 2);
-}
-
-#[test]
-fn check_hook_input_given_lowercase_write_exits_two() {
-    // given: the OpenCode plugin forwards the tool name lowercased.
-    let input = r##"{"tool_name":"write","tool_input":{"file_path":"a.py","content":"# comment\nprint(1)"}}"##;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 2);
-}
-
-#[test]
-fn check_hook_input_given_edit_with_edits_array_analyzes_the_edits() {
-    // given: an `Edit` carrying the plugin's `edits[]` array, with the top-level `new_string` empty.
-    let input = r#"{"tool_name":"Edit","tool_input":{"file_path":"a.py","edits":[{"old_string":"print(1)\n","new_string":"print(1)\n# comment\n"}]}}"#;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 2);
 }
 
 #[test]

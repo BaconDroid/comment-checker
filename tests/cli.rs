@@ -54,6 +54,13 @@ fn strip_payload(file_path: &str, cwd: &Path) -> String {
     .to_string()
 }
 
+fn run_aggressive_strip(file_path: &str, cwd: &Path) -> std::io::Result<std::process::Output> {
+    run_checker(
+        &strip_payload(file_path, cwd),
+        &["--strip", "--strip-policy", "aggressive"],
+    )
+}
+
 fn approve_removals(dir: &Path, glob: &str, reasons: &[&str]) -> std::io::Result<()> {
     std::fs::create_dir_all(dir.join(".git"))?;
     std::fs::write(
@@ -265,10 +272,9 @@ fn cli_given_strip_removes_a_whole_file_comment() -> std::io::Result<()> {
     let file = dir.path().join("a.py");
     std::fs::write(&file, "# narration\nprint(1)\n")?;
     approve_removals(dir.path(), "a.py", &["unnecessary-comment"])?;
-    let input = strip_payload("a.py", dir.path());
 
     // when
-    let output = run_checker(&input, &["--strip", "--strip-policy", "aggressive"])?;
+    let output = run_aggressive_strip("a.py", dir.path())?;
 
     // then
     assert_eq!(output.status.code(), Some(2));
@@ -291,10 +297,7 @@ fn cli_given_strip_keeps_trailing_code_and_line_ending() -> std::io::Result<()> 
     approve_removals(dir.path(), "b.py", &["unnecessary-comment"])?;
 
     // when
-    let output = run_checker(
-        &strip_payload("b.py", dir.path()),
-        &["--strip", "--strip-policy", "aggressive"],
-    )?;
+    let output = run_aggressive_strip("b.py", dir.path())?;
 
     // then
     assert_eq!(output.status.code(), Some(2));
@@ -311,10 +314,7 @@ fn cli_given_strip_removes_a_block_comment_and_its_empty_line() -> std::io::Resu
     approve_removals(dir.path(), "c.c", &["unnecessary-comment"])?;
 
     // when
-    let output = run_checker(
-        &strip_payload("c.c", dir.path()),
-        &["--strip", "--strip-policy", "aggressive"],
-    )?;
+    let output = run_aggressive_strip("c.c", dir.path())?;
 
     // then
     assert_eq!(output.status.code(), Some(2));
@@ -331,10 +331,7 @@ fn cli_given_strip_drops_an_emptied_line_but_keeps_a_blank_one() -> std::io::Res
     approve_removals(dir.path(), "mixed.c", &["unnecessary-comment"])?;
 
     // when
-    let output = run_checker(
-        &strip_payload("mixed.c", dir.path()),
-        &["--strip", "--strip-policy", "aggressive"],
-    )?;
+    let output = run_aggressive_strip("mixed.c", dir.path())?;
 
     // then
     assert_eq!(output.status.code(), Some(2));
@@ -351,10 +348,7 @@ fn cli_given_strip_removes_a_flagged_docstring() -> std::io::Result<()> {
     approve_removals(dir.path(), "d.py", &["unnecessary-comment"])?;
 
     // when
-    let output = run_checker(
-        &strip_payload("d.py", dir.path()),
-        &["--strip", "--strip-policy", "aggressive"],
-    )?;
+    let output = run_aggressive_strip("d.py", dir.path())?;
 
     // then
     assert_eq!(output.status.code(), Some(2));
@@ -370,10 +364,7 @@ fn cli_given_strip_spares_a_bdd_comment_and_exits_zero() -> std::io::Result<()> 
     std::fs::write(&file, "# given\nprint(1)\n")?;
 
     // when
-    let output = run_checker(
-        &strip_payload("e.py", dir.path()),
-        &["--strip", "--strip-policy", "aggressive"],
-    )?;
+    let output = run_aggressive_strip("e.py", dir.path())?;
 
     // then
     assert!(output.status.success());
@@ -395,10 +386,7 @@ fn cli_given_strip_respects_the_suppression_marker() -> std::io::Result<()> {
     std::fs::write(&file, original)?;
 
     // when
-    let output = run_checker(
-        &strip_payload("f.py", dir.path()),
-        &["--strip", "--strip-policy", "aggressive"],
-    )?;
+    let output = run_aggressive_strip("f.py", dir.path())?;
 
     // then
     assert!(output.status.success());
@@ -422,10 +410,7 @@ fn cli_given_strip_blocks_on_marker_text_inside_a_string_literal() -> std::io::R
     approve_removals(dir.path(), "j.py", &["unnecessary-comment"])?;
 
     // when
-    let output = run_checker(
-        &strip_payload("j.py", dir.path()),
-        &["--strip", "--strip-policy", "aggressive"],
-    )?;
+    let output = run_aggressive_strip("j.py", dir.path())?;
 
     // then
     assert_eq!(output.status.code(), Some(2));
@@ -466,10 +451,7 @@ fn cli_given_strip_blocks_on_any_guard_or_checker_bypass_marker() -> std::io::Re
         std::fs::write(&file, &original)?;
 
         // when
-        let output = run_checker(
-            &strip_payload(&rel, dir.path()),
-            &["--strip", "--strip-policy", "aggressive"],
-        )?;
+        let output = run_aggressive_strip(&rel, dir.path())?;
 
         // then: the report still blocks, but the file is unchanged and the summary says why
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -541,10 +523,7 @@ fn cli_given_strip_leaves_the_file_untouched_when_a_comment_is_ambiguous() -> st
     )?;
 
     // when
-    let output = run_checker(
-        &strip_payload("h.html", dir.path()),
-        &["--strip", "--strip-policy", "aggressive"],
-    )?;
+    let output = run_aggressive_strip("h.html", dir.path())?;
 
     // then
     assert_eq!(output.status.code(), Some(2));
@@ -585,10 +564,7 @@ fn cli_strip_removes_only_the_comments_a_remove_entry_approves() -> std::io::Res
     )?;
 
     // when
-    let output = run_checker(
-        &strip_payload("src/app.py", dir.path()),
-        &["--strip", "--strip-policy", "aggressive"],
-    )?;
+    let output = run_aggressive_strip("src/app.py", dir.path())?;
 
     // then: the approved classes go, the TODO stays and is reported as kept
     assert_eq!(output.status.code(), Some(2));
@@ -629,10 +605,7 @@ fn cli_strip_keeps_a_comment_when_no_remove_entry_matches_its_path_or_reason() -
         let (dir, file) = approval_fixture(label, config)?;
 
         // when
-        let output = run_checker(
-            &strip_payload("src/app.py", dir.path()),
-            &["--strip", "--strip-policy", "aggressive"],
-        )?;
+        let output = run_aggressive_strip("src/app.py", dir.path())?;
 
         // then: nothing is approved, so the file is untouched and every finding is kept
         assert_eq!(output.status.code(), Some(2), "{label}");
@@ -674,10 +647,7 @@ fn cli_strip_ignores_malformed_blank_and_unreadable_remove_config() -> std::io::
         let (dir, file) = approval_fixture(label, config)?;
 
         // when
-        let output = run_checker(
-            &strip_payload("src/app.py", dir.path()),
-            &["--strip", "--strip-policy", "aggressive"],
-        )?;
+        let output = run_aggressive_strip("src/app.py", dir.path())?;
 
         // then: an entry that fails validation approves nothing, and a broken file fails closed
         assert_eq!(output.status.code(), Some(2), "{label}");
@@ -705,10 +675,7 @@ fn cli_strip_without_any_config_removes_nothing() -> std::io::Result<()> {
     std::fs::write(&file, APPROVAL_ORIGINAL)?;
 
     // when
-    let output = run_checker(
-        &strip_payload("src/app.py", dir.path()),
-        &["--strip", "--strip-policy", "aggressive"],
-    )?;
+    let output = run_aggressive_strip("src/app.py", dir.path())?;
 
     // then: no approval exists, so every finding is kept and the file is untouched
     assert_eq!(output.status.code(), Some(2));
@@ -731,10 +698,7 @@ fn cli_strip_allow_entries_never_approve_removal_and_a_config_without_remove_rem
     )?;
 
     // when
-    let output = run_checker(
-        &strip_payload("src/app.py", dir.path()),
-        &["--strip", "--strip-policy", "aggressive"],
-    )?;
+    let output = run_aggressive_strip("src/app.py", dir.path())?;
 
     // then: without a remove entry nothing is approved as removable
     assert_eq!(output.status.code(), Some(2));
@@ -790,10 +754,7 @@ fn cli_given_strip_never_removes_for_the_volume_finding() -> std::io::Result<()>
     approve_removals(dir.path(), "a.py", &["unnecessary-comment"])?;
 
     // when
-    let output = run_checker(
-        &strip_payload("a.py", dir.path()),
-        &["--strip", "--strip-policy", "aggressive"],
-    )?;
+    let output = run_aggressive_strip("a.py", dir.path())?;
 
     // then: only the 21 comments are removed; the volume finding is not a removal target
     assert_eq!(output.status.code(), Some(2));
@@ -825,10 +786,8 @@ fn cli_given_strip_does_not_remove_duplicate_findings() -> std::io::Result<()> {
         dir.0.join(".comment-checker.json"),
         r#"{"remove":[{"glob":"tests/**","reasons":["duplicate-comment"],"reason":"bulk duplication approved"}]}"#,
     )?;
-    let input = strip_payload("tests/app.py", &dir.0);
-
     // when
-    let output = run_checker(&input, &["--strip", "--strip-policy", "aggressive"])?;
+    let output = run_aggressive_strip("tests/app.py", &dir.0)?;
 
     // then: the duplicate finding is synthetic, so nothing is rewritten on its account
     let stderr = String::from_utf8_lossy(&output.stderr);

@@ -1,3 +1,4 @@
+use comment_checker::api::check_hook_input;
 use comment_checker::detector::CommentDetector;
 use comment_checker::filters::apply_filters;
 use comment_checker::output::format_hook_message;
@@ -128,108 +129,53 @@ fn full_pipeline_given_memo_wording_formatter_uses_generic_warning() {
     assert!(!message.contains("CODE SMELL"));
 }
 
-use comment_checker::api::check_hook_input;
-
 #[test]
-fn write_comment_next_to_matching_code_reports_unnecessary_comment() {
-    // given: a comment beside code it repeats, in a whole-file Write
-    let input = r#"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"counter += 1\n# increment the counter\n"}}"#;
+fn hook_prose_and_marker_cases_report_expected_verdicts() {
+    for (payload, expected_exit, needle) in [
+        (
+            r#"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"counter += 1\n# increment the counter\n"}}"#,
+            2,
+            "reason=\"unnecessary-comment\"",
+        ),
+        (
+            r#"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"print(1)\n# fetch the user record\n"}}"#,
+            2,
+            "reason=\"unnecessary-comment\"",
+        ),
+        (
+            r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# Security: constant-time compare to avoid timing side channel\nconstant_time_eq(a, b)\n"}}"##,
+            2,
+            "reason=\"unnecessary-comment\"",
+        ),
+        (
+            r##"{"tool_name":"Edit","tool_input":{"file_path":"a.py","old_string":"x = 1\n","new_string":"# loop over the items because we need a sum\nfor item in items:\n    pass\n"}}"##,
+            2,
+            "reason=\"unnecessary-comment\"",
+        ),
+        (
+            r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# preserve the existing behavior\nprint(1)\n"}}"##,
+            2,
+            "reason=\"unnecessary-comment\"",
+        ),
+        (
+            r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# preserve the existing behavior # comment-checker: allow\nprint(1)\n"}}"##,
+            0,
+            "Suppressed by comment-checker: allow",
+        ),
+    ] {
+        // when
+        let result = check_hook_input(payload, "");
 
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 2);
-    assert!(
-        result.message.contains("reason=\"unnecessary-comment\""),
-        "message: {}",
-        result.message
-    );
-}
-
-#[test]
-fn write_plain_comment_keeps_the_generic_reason() {
-    // given: a comment with nothing in common with the code beside it
-    let input = r#"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"print(1)\n# fetch the user record\n"}}"#;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 2);
-    assert!(
-        result.message.contains("reason=\"unnecessary-comment\""),
-        "message: {}",
-        result.message
-    );
-}
-
-#[test]
-fn write_rationale_prose_is_reported_not_acquitted_by_wording() {
-    // given: rationale wording that no structural class covers
-    let input = r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# Security: constant-time compare to avoid timing side channel\nconstant_time_eq(a, b)\n"}}"##;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then: the residual prose reason is reported
-    assert_eq!(result.exit_code, 2, "message: {}", result.message);
-    assert!(
-        result.message.contains("reason=\"unnecessary-comment\""),
-        "message: {}",
-        result.message
-    );
-}
-
-#[test]
-fn edit_fragment_rationale_prose_is_reported() {
-    // given: an Edit whose added prose carries rationale wording
-    let input = r##"{"tool_name":"Edit","tool_input":{"file_path":"a.py","old_string":"x = 1\n","new_string":"# loop over the items because we need a sum\nfor item in items:\n    pass\n"}}"##;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 2, "message: {}", result.message);
-    assert!(
-        result.message.contains("reason=\"unnecessary-comment\""),
-        "message: {}",
-        result.message
-    );
-}
-
-#[test]
-fn write_history_narration_wording_is_unnecessary_comment() {
-    // given: history narration instead of the current behavior and its rationale
-    let input = r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# preserve the existing behavior\nprint(1)\n"}}"##;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 2);
-    assert!(
-        result.message.contains("reason=\"unnecessary-comment\""),
-        "message: {}",
-        result.message
-    );
-}
-
-#[test]
-fn write_prose_comment_with_suppression_marker_is_suppressed() {
-    // given: the file-level escape hatch must still acquit everything in the analyzed content
-    let input = r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# preserve the existing behavior # comment-checker: allow\nprint(1)\n"}}"##;
-
-    // when
-    let result = check_hook_input(input, "");
-
-    // then
-    assert_eq!(result.exit_code, 0);
-    assert!(
-        result
-            .message
-            .contains("Suppressed by comment-checker: allow"),
-        "message: {}",
-        result.message
-    );
+        // then
+        assert_eq!(
+            result.exit_code, expected_exit,
+            "message: {}",
+            result.message
+        );
+        assert!(
+            result.message.contains(needle),
+            "message: {}",
+            result.message
+        );
+    }
 }
