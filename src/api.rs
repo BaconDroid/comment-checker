@@ -413,10 +413,12 @@ fn evaluate_strip(
                 include_docstrings,
                 min_confidence,
             );
-            return strip_message(
-                &outcome,
-                &format!("not rewritten - {} is not on disk", target.display()),
-            );
+            let summary = if payload_has_removal_blocking_marker(hook_input) {
+                "skipped - bypass marker present".to_owned()
+            } else {
+                format!("not rewritten - {} is not on disk", target.display())
+            };
+            return strip_message(&outcome, &summary);
         }
         Err(error) => {
             return strip_message(
@@ -454,6 +456,7 @@ fn evaluate_strip(
             &format!("{} left untouched - suppressed", target.display()),
         );
     }
+    let blocking = engine::has_removal_blocking_marker(&content);
 
     let config = SuppressionConfig::load(Some(hook_input.cwd.as_str()));
     let filtered = apply_min_confidence(
@@ -467,12 +470,20 @@ fn evaluate_strip(
     );
 
     if filtered.is_empty() {
-        return strip_message(
-            &HookOutcome::Clean,
-            &format!("no flagged comments in {}", target.display()),
-        );
+        let summary = if blocking {
+            "skipped - bypass marker present".to_owned()
+        } else {
+            format!("no flagged comments in {}", target.display())
+        };
+        return strip_message(&HookOutcome::Clean, &summary);
     }
     let report = format_hook_message(&filtered, custom_prompt);
+    if blocking {
+        return strip_message(
+            &HookOutcome::Findings(report),
+            "skipped - bypass marker present",
+        );
+    }
     rewrite_approved(
         &target,
         &content,
@@ -1010,6 +1021,23 @@ fn get_content_to_check(input: &HookInput) -> &str {
         input.tool_input.new_string.as_str()
     } else {
         input.tool_input.content.as_str()
+    }
+}
+
+fn payload_has_removal_blocking_marker(hook_input: &HookInput) -> bool {
+    match classify_tool(&hook_input.tool_name) {
+        Some(ToolKind::Edit) if hook_input.tool_input.edits.is_empty() => {
+            engine::has_removal_blocking_marker(&hook_input.tool_input.new_string)
+        }
+        Some(ToolKind::Edit | ToolKind::MultiEdit) => hook_input
+            .tool_input
+            .edits
+            .iter()
+            .any(|edit| engine::has_removal_blocking_marker(&edit.new_string)),
+        Some(ToolKind::Write) => {
+            engine::has_removal_blocking_marker(get_content_to_check(hook_input))
+        }
+        None => false,
     }
 }
 
