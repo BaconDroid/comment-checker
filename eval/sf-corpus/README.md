@@ -19,9 +19,12 @@ obligation is recorded in the repository `NOTICE`.
 | `NonObviousIntent`   | spared                      |
 | `CommentedOutCode`   | `commented-out-code`        |
 | `VacuousTodo`        | `vacuous-todo`              |
-| `AgentMemo`          | `agent-memo`                |
-| `RestatesCode`       | `restates-code`             |
-| `NarratesControlFlow`| `narrates-control-flow`     |
+| `AgentMemo`          | `unnecessary-comment`       |
+| `RestatesCode`       | `unnecessary-comment`       |
+| `NarratesControlFlow`| `unnecessary-comment`       |
+
+Agent-memo, restatement, and narration wording is reported as residual `unnecessary-comment`; the
+dedicated prose classifiers were removed.
 
 ## Use
 

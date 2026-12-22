@@ -19,11 +19,11 @@
   { "text": "# TODO: handle errors", "comment_type": "line", "expected": "vacuous-todo" },
   { "text": "# FIXME: rename this", "comment_type": "line", "expected": "vacuous-todo" },
 
-  { "text": "// Changed from a to b", "comment_type": "line", "expected": "agent-memo" },
-  { "text": "# Modified to use X", "comment_type": "line", "expected": "agent-memo" },
-  { "text": "// This implements Y", "comment_type": "line", "expected": "agent-memo" },
-  { "text": "# old -> new", "comment_type": "line", "expected": "agent-memo" },
-  { "text": "# Note: this is important", "comment_type": "line", "expected": "agent-memo" },
+  { "text": "// Changed from a to b", "comment_type": "line", "expected": "unnecessary-comment" },
+  { "text": "# Modified to use X", "comment_type": "line", "expected": "unnecessary-comment" },
+  { "text": "// This implements Y", "comment_type": "line", "expected": "unnecessary-comment" },
+  { "text": "# old -> new", "comment_type": "line", "expected": "unnecessary-comment" },
+  { "text": "# Note: this is important", "comment_type": "line", "expected": "unnecessary-comment" },
 
   { "text": "# calculate the sum of values", "comment_type": "line", "expected": "unnecessary-comment" },
   { "text": "// fetch the user record", "comment_type": "line", "expected": "unnecessary-comment" }

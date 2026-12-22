@@ -30,8 +30,8 @@ the file itself.
 
 ## Philosophy: narration vs intent
 
-- **Flagged**: comments that restate or narrate the code, track the agent's own work,
-  commented-out code, vacuous TODOs, agent memos.
+- **Flagged**: comments that restate or narrate the code, commented-out code, vacuous TODOs,
+  and residual prose.
 - **Spared**: license headers, generated-file markers, public API docs with contract
   markup, attribution, linter directives, BDD markers, shebangs. Prose wording such as
   "why" or "because" does not acquit a comment: only structure does.
@@ -151,8 +151,7 @@ does not spare a comment. Only the structural classes above do, so a rationale c
 on the same `unnecessary-comment` reason as any other prose.
 
 a directive is not an acquittal: a `# noqa`-style directive does not excuse a comment whose body is
-commented-out code, a vacuous `TODO`, an agent memo, or past-facing wording - a proven smell
-outranks a directive.
+commented-out code or a vacuous `TODO` - a proven smell outranks a directive.
 
 `comment-checker: allow` is the exception: a valid marker suppresses all findings for the analyzed
 content - the whole `Write` content, or the edited fragment for `Edit`/`MultiEdit` - including
@@ -182,26 +181,20 @@ every reported comment is a `<comment>` element with a `reason` attribute:
 |---|---|
 | `commented-out-code` | the body reads as commented-out code |
 | `vacuous-todo` | a comment starting with `TODO`/`FIXME`; the rule does not judge whether the task is actionable |
-| `agent-memo` | the comment tracks what the agent changed or implemented |
-| `past-facing` | the comment narrates history ("preserve the existing behavior", "previously called") instead of stating the current behavior and its rationale |
 | `unnecessary-comment` | the default: no spare rule matched |
 | `comment-volume` | more than 20 flagged comments in one change, reported once (low severity) at the first of them, in addition to their own findings; spared, config-exempt, and marker comments do not count, and `--strip` never treats it as a removal target |
 | `duplicate-comment` | a later comment repeats an earlier flagged comment after case and whitespace normalization; cites the earlier line, low severity, never a `--strip` target |
 | `near-duplicate-comment` | a later comment repeats at least 80% of the tokens of an earlier flagged one (shared token floor of 6); cites the earlier line, low severity, never a `--strip` target |
-| `restates-code: <evidence>` | whole-file `Write` only: the comment repeats adjacent code |
-| `narrates-control-flow` | whole-file `Write` only: the comment narrates a nearby loop |
 | `allow-added` | the comment is a suppression marker on a line this change added, so it suppresses nothing |
 | `allow-invalid` | the comment is a malformed suppression marker: unknown reason class, no `--`, or an empty justification |
 | `config-edited` | the change writes `<git root>/.comment-checker.json`; reported for every `Write`/`Edit`/`MultiEdit` of that file, whatever it contains, and never exempted by it |
 
-Detection is deny-by-default: a comment is reported unless a spare rule matches. On a whole-file
-`Write` the contextual check can refine a generic reason; it cannot overrule a structural
-justification, a directive, or the opt-out marker. An `Edit`/`MultiEdit` fragment has no
-trustworthy neighbours, so it keeps the text-level reason.
+Detection is deny-by-default: a comment is reported unless a spare rule matches. A structural
+justification, a directive, or the opt-out marker spares it unless the comment itself is a proven
+smell (commented-out code or a vacuous `TODO`).
 
-see [`CONCEPTS.md`](CONCEPTS.md) for the shared vocabulary (verdict, reason, evidence, unreliable,
-floor, and the difference between fail-open and a silent pass), and [`NOTICE`](NOTICE) for upstream
-attribution.
+see [`CONCEPTS.md`](CONCEPTS.md) for the shared vocabulary (verdict, reason, tier, floor, and the
+difference between fail-open and a silent pass), and [`NOTICE`](NOTICE) for upstream attribution.
 
 ### Opt-in HEAD baseline
 
@@ -286,13 +279,12 @@ message gains a trailing `[comment-checker] strip: ...` summary.
   [strip policy](#strip-policy). Structural justifications (license, generated,
   public-API/attribution), BDD markers and shebangs are never flagged, so they are never
   removed; directives and the opt-out marker spare a comment unless the comment is a proven
-  smell or past-facing. A `comment-checker: allow` marker suppresses the run and leaves the
+  smell. A `comment-checker: allow` marker suppresses the run and leaves the
   file untouched.
   Flagged docstrings are removable too.
 - **Approved removals.** `<git root>/.comment-checker.json` may carry `"remove": [{"glob", "reasons",
   "reason"}]`. When it does, `--strip` removes a flagged comment only if its path matches a `glob`
-  and its final reason is in that entry's `reasons` (`restates-code` also covers
-  `restates-code: <evidence>`). Every other flagged comment is kept, still listed in the report, and
+  and its reason is in that entry's `reasons`. Every other flagged comment is kept, still listed in the report, and
   counted in the summary as `kept N flagged comment(s) awaiting approval`. An entry with a blank
   `glob`, no `reasons`, or a blank `reason` is dropped, so `"remove": []` approves nothing, and a
   config file that cannot be parsed approves nothing. Only `--strip` reads `remove`; it never
@@ -321,8 +313,8 @@ in `comment-checker` and `test-checker`:
 
 | Level | Removes | Use |
 |:--|:--|:--|
-| `conservative` | high severity only | the proven smells: commented-out code, agent memos, TODOs, past-facing narration |
-| `balanced` (default) | high and medium | adds the adjacency-dependent reasons (`restates-code`, `narrates-control-flow`) |
+| `conservative` | high severity only | the proven smells: commented-out code, vacuous TODOs |
+| `balanced` (default) | high and medium | adds medium-severity reasons when present |
 | `aggressive` | every tier | also the residual prose (`unnecessary-comment`); the synthetic summary reasons are never removal targets |
 
 The ladder and the default are the same in both binaries. Because `unnecessary-comment` - the
@@ -344,11 +336,9 @@ before the run.
   markup, or attribution is reported as `unnecessary-comment`, however useful the prose. The
   structural justifications, directives, BDD markers, shebangs, and the opt-out marker are the
   whole spare set. A comment starting with `allow` passes the directive filter unless it is a
-  proven smell or past-facing.
+  proven smell.
 - detection is per comment node. A comment that only makes sense next to code the hook never sees
   still lands in the default `unnecessary-comment` bucket.
-- contextual `restates-code`/`narrates-control-flow` reasons are emitted only for a whole-file
-  `Write`. Fragments keep the text-level reason.
 - a parse that exceeds the deterministic parse-operation budget skips with `Skipping: Parse
   budget exceeded` and exits `0`. The budget counts parser progress callbacks rather than wall
   clock, so identical bytes always reach the same verdict regardless of machine load; an

@@ -1,5 +1,5 @@
 use comment_checker::filters::{
-    AgentMemoFilter, BddFilter, DirectiveFilter, ShebangFilter, SuppressionFilter, apply_filters,
+    BddFilter, DirectiveFilter, ShebangFilter, SuppressionFilter, apply_filters,
     apply_min_confidence, is_line_suppressed, severity_for_reason,
 };
 use comment_checker::models::{CommentInfo, CommentType, Severity};
@@ -246,92 +246,6 @@ fn shebang_filter_given_regular_comment_returns_false() {
 }
 
 #[test]
-fn agent_memo_filter_given_changed_from_returns_true() {
-    // given
-    let filter = AgentMemoFilter;
-    let comment = line("// Changed from old_value to new_value");
-
-    // when
-    let result = filter.is_agent_memo(&comment);
-
-    // then
-    assert!(result);
-}
-
-#[test]
-fn agent_memo_filter_given_ported_english_patterns_returns_true() {
-    // given
-    let filter = AgentMemoFilter;
-    let comments = [
-        line("# Modified to use new implementation"),
-        line("// Updated from v1 to v2"),
-        line("// Refactored for better performance"),
-        line("// Added new validation logic"),
-        line("// Removed deprecated function"),
-        line("// Implemented new feature"),
-        line("// This implements the new API"),
-        line("// Here we handle the error case"),
-        line("// Now this uses the new format"),
-        line("// Previously this was handled differently"),
-        line("// Note: this is important"),
-        line("// oldValue -> newValue"),
-        line("# Converted from callbacks to state machine"),
-        line("# Migrated to the new parser"),
-        line("# Switched from old code path"),
-        line("// Switched from old to new"),
-        line("# Replaced temporary formatter"),
-        line("# Deleted stale branch"),
-        line("# Before this the parser was recreated"),
-        line("# After this the cache is warm"),
-    ];
-
-    // when
-    let results: Vec<bool> = comments
-        .iter()
-        .map(|comment| filter.is_agent_memo(comment))
-        .collect();
-
-    // then
-    assert!(results.iter().all(|result| *result), "results: {results:?}");
-}
-
-#[test]
-fn agent_memo_filter_given_allowed_non_memo_patterns_returns_false() {
-    // given
-    let filter = AgentMemoFilter;
-    let comments = [
-        line("# given"),
-        line("# noqa: E501"),
-        line("// Calculate the sum of values"),
-    ];
-
-    // when
-    let results: Vec<bool> = comments
-        .iter()
-        .map(|comment| filter.is_agent_memo(comment))
-        .collect();
-
-    // then
-    assert!(
-        results.iter().all(|result| !*result),
-        "results: {results:?}"
-    );
-}
-
-#[test]
-fn agent_memo_filter_given_regular_comment_returns_false() {
-    // given
-    let filter = AgentMemoFilter;
-    let comment = line("// Calculate checksum before write");
-
-    // when
-    let result = filter.is_agent_memo(&comment);
-
-    // then
-    assert!(!result);
-}
-
-#[test]
 fn apply_filters_given_allowed_comments_returns_empty() {
     // given
     let comments = vec![line("# given"), line("// @ts-ignore"), line("#!/bin/bash")];
@@ -379,7 +293,7 @@ fn apply_filters_spares_justifications_and_flags_proven_smells() {
         (
             "# Changed from a to b because callers need it",
             CommentType::Line,
-            Some("agent-memo"),
+            Some("unnecessary-comment"),
         ),
         (
             "// Copyright 2024 Acme because the notice is required",
@@ -402,34 +316,42 @@ fn apply_filters_spares_justifications_and_flags_proven_smells() {
             CommentType::Line,
             Some("unnecessary-comment"),
         ),
-        // past-facing wording narrates history
+        // history-narration wording is residual prose, not a separate reason
         (
             "// Preserve the existing behavior because callers depend on it",
             CommentType::Line,
-            Some("past-facing"),
+            Some("unnecessary-comment"),
         ),
         (
             "// unchanged from the previous release",
             CommentType::Line,
-            Some("past-facing"),
+            Some("unnecessary-comment"),
         ),
-        ("// same as before", CommentType::Line, Some("past-facing")),
+        (
+            "// same as before",
+            CommentType::Line,
+            Some("unnecessary-comment"),
+        ),
         (
             "// this used to be two functions",
             CommentType::Line,
-            Some("past-facing"),
+            Some("unnecessary-comment"),
         ),
         (
             "// the parser previously called read",
             CommentType::Line,
-            Some("past-facing"),
+            Some("unnecessary-comment"),
         ),
         (
             "// copied from the old module",
             CommentType::Line,
-            Some("past-facing"),
+            Some("unnecessary-comment"),
         ),
-        ("// kept as is", CommentType::Line, Some("past-facing")),
+        (
+            "// kept as is",
+            CommentType::Line,
+            Some("unnecessary-comment"),
+        ),
         // negative controls: a live compatibility constraint states current behavior, not history
         (
             "// Kept for backward compatibility: v1 clients parse this exact byte layout",
@@ -454,18 +376,23 @@ fn apply_filters_spares_justifications_and_flags_proven_smells() {
         (
             "// Changed from old to new",
             CommentType::Line,
-            Some("agent-memo"),
+            Some("unnecessary-comment"),
         ),
         (
             "# Note: this is important",
             CommentType::Line,
-            Some("agent-memo"),
+            Some("unnecessary-comment"),
         ),
-        // an agent memo is not acquitted by the opt-out marker either (D13)
+        // a suppression marker acquits residual prose, but not a proven smell
         (
             "# Changed from a to b  # comment-checker: allow",
             CommentType::Line,
-            Some("agent-memo"),
+            None,
+        ),
+        (
+            "# x = 1;  # comment-checker: allow",
+            CommentType::Line,
+            Some("commented-out-code"),
         ),
         ("# x = 1;", CommentType::Line, Some("commented-out-code")),
         // regression: a compact assignment (no spaces) is still commented-out code
@@ -644,11 +571,10 @@ fn severity_for_reason_maps_each_reason_class_to_its_tier() {
     let cases = [
         ("commented-out-code", "high"),
         ("vacuous-todo", "high"),
-        ("agent-memo", "high"),
-        ("past-facing", "high"),
-        ("narrates-control-flow", "medium"),
-        ("restates-code: shared tokens", "medium"),
         ("unnecessary-comment", "low"),
+        ("comment-volume", "low"),
+        ("duplicate-comment", "low"),
+        ("near-duplicate-comment", "low"),
     ];
     for (reason, tier) in cases {
         assert_eq!(

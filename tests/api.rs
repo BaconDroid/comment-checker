@@ -19,11 +19,11 @@ fn git_root_fixture(tag: &str) -> std::path::PathBuf {
 
 #[test]
 fn check_hook_input_given_config_at_git_root_exempts_the_reason_class() {
-    // given: a git root whose config exempts agent-memo under tests/**
+    // given: a git root whose config exempts unnecessary-comment under tests/**
     let root = git_root_fixture("allow");
     std::fs::write(
         root.join(".comment-checker.json"),
-        r#"{"allow":[{"glob":"tests/**","reasons":["agent-memo"],"reason":"legacy suite notes"}]}"#,
+        r#"{"allow":[{"glob":"tests/**","reasons":["unnecessary-comment"],"reason":"legacy suite notes"}]}"#,
     )
     .unwrap();
     let input = format!(
@@ -34,14 +34,14 @@ fn check_hook_input_given_config_at_git_root_exempts_the_reason_class() {
     // when
     let exempted = check_hook_input(&input, "");
 
-    // then: the covered agent-memo comment is exempt
+    // then: the covered unnecessary-comment comment is exempt
     assert_eq!(exempted.exit_code, 0, "{}", exempted.message);
 
     // and: a config whose glob does not cover the path leaves it reported (teeth: the config is
     // consulted, and only a matching entry spares)
     std::fs::write(
         root.join(".comment-checker.json"),
-        r#"{"allow":[{"glob":"vendor/**","reasons":["agent-memo"],"reason":"legacy suite notes"}]}"#,
+        r#"{"allow":[{"glob":"vendor/**","reasons":["unnecessary-comment"],"reason":"legacy suite notes"}]}"#,
     )
     .unwrap();
     let uncovered = check_hook_input(&input, "");
@@ -650,20 +650,21 @@ fn check_hook_input_given_spared_and_marker_comments_does_not_count_them() {
 
 #[test]
 fn check_hook_input_given_config_exemptions_does_not_count_them() {
-    // given: 20 flagged comments plus 5 agent memos that the config exempts for the path
+    // given: 20 flagged comments plus 5 commented-out-code comments that the config exempts for
+    // the path
     let root = git_root_fixture("volume-exempt");
     std::fs::write(
         root.join(".comment-checker.json"),
-        r#"{"allow":[{"glob":"src/**","reasons":["agent-memo"],"reason":"legacy notes"}]}"#,
+        r#"{"allow":[{"glob":"src/**","reasons":["commented-out-code"],"reason":"legacy notes"}]}"#,
     )
     .unwrap();
-    let memos = ["# Changed from old to new"; 5];
-    let input = volume_payload(20, &memos, Some(&root));
+    let exempted_comments = ["# x = 1;"; 5];
+    let input = volume_payload(20, &exempted_comments, Some(&root));
 
     // when
     let exempted = check_hook_input(&input, "");
 
-    // then: the exempt memos are not counted
+    // then: the exempt comments are not counted
     assert_eq!(exempted.exit_code, 2, "{}", exempted.message);
     assert!(
         !exempted.message.contains("comment-volume"),

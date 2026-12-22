@@ -27,7 +27,7 @@ memory. So the target is "lean", not "empty".
   (the whole `Write` content, or the edited fragment). It must be a comment the detector reports, and
   a marker on a line the change added is inert, so the marker cannot ride in with the work it would
   acquit. Once honoured it acquits everything in that content - including a comment whose own body
-  is commented-out code, a vacuous `TODO`, or an agent memo.
+  is commented-out code or a vacuous `TODO`.
 
 ## Verdict and kind
 
@@ -35,25 +35,6 @@ A **finding** is one reported problem: `comment-checker` reports a `<comment>` e
 `test-checker` a `<finding>` element. A **kind** (called `reason` on a comment and `rule` on a
 finding) names *why* the element was reported. Naming the reason never changes *whether* something is
 reported — it only tells the reader and the agent what to do about it.
-
-## Evidence
-
-A contextual verdict must be able to cite the thing it condemns. `comment-checker` cites the evidence
-in the comment's `reason`: the tokens a comment shares with adjacent code, or a verb→operator pair
-(`restates-code: increment +=`), plus the flow narration it names (`narrates-control-flow`). A verdict
-that cannot cite such evidence is **not** emitted as a contextual one — the comment keeps its
-text-level reason. Evidence is cited only from a trustworthy context (a whole-file `Write`); an
-`Edit`/`MultiEdit` fragment keeps the text-level reason. This keeps the message checkable instead of a
-bare accusation.
-
-## Unreliable context
-
-A `Write` gives the whole file, so a comment's neighbours are trustworthy. An `Edit`/`MultiEdit`
-gives only a fragment, so the surrounding code a comment appears to restate may be missing or
-misplaced. That context is **unreliable**: context-dependent verdicts must not be emitted on it. In
-practice the contextual kind (`restates-code`, `narrates-control-flow`) is simply not emitted there;
-the comment is still reported on its text-level reason. Purely textual rules (a `TODO`,
-commented-out code, a skip marker) still apply, because they need no context to be true.
 
 `comment-checker` reports every comment that is neither justified nor proven benign, and a kind
 refines *why* it is reported — it does not gate whether it is. A repo may instead report only the

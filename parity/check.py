@@ -115,7 +115,6 @@ SHAPE = {
         "SuppressionFilter",
         "apply_filters",
         "should_skip",
-        "is_agent_memo_phrase",
         "is_line_suppressed",
         "is_file_suppressed",
     },
@@ -128,7 +127,7 @@ SHAPE = {
 # Documented per-repo extras (canonical names) beyond SHAPE.
 EXTRAS = {
     "comment-checker": {
-        "filters": {"AgentMemoFilter", "is_agent_memo", "severity_for_reason", "apply_min_confidence"},
+        "filters": {"severity_for_reason", "apply_min_confidence"},
         "models": {"as_str"},
     },
     "test-checker": {

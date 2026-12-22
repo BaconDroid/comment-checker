@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
 use crate::engine;
-use crate::filters::AgentMemoFilter;
 use crate::models::{CommentInfo, CommentType};
 
 #[must_use]
@@ -90,54 +89,8 @@ pub fn format_hook_message(comments: &[CommentInfo], custom_prompt: &str) -> Str
         return custom_prompt.replace("{{comments}}", &comments_xml);
     }
 
-    let agent_memo = AgentMemoFilter;
-    let agent_memo_comments: Vec<&CommentInfo> = comments
-        .iter()
-        .filter(|comment| agent_memo.is_agent_memo(comment))
-        .collect();
-    let has_agent_memo = !agent_memo_comments.is_empty();
-
     let mut output = String::new();
-    if has_agent_memo {
-        output.push_str("🚨 AGENT MEMO COMMENT DETECTED - CODE SMELL ALERT 🚨\n\n");
-    } else {
-        output.push_str("COMMENT/DOCSTRING DETECTED - IMMEDIATE ACTION REQUIRED\n\n");
-    }
-
-    if has_agent_memo {
-        output.push_str("⚠️  AGENT MEMO COMMENTS DETECTED - THIS IS A CODE SMELL  ⚠️\n\n");
-        output.push_str("You left \"memo-style\" comments that describe WHAT you changed or HOW you implemented something.\n");
-        output.push_str(
-            "These are typically signs of an AI agent leaving notes for itself or the user.\n\n",
-        );
-        output.push_str("Examples of agent memo patterns detected:\n");
-        output.push_str("  - \"Changed from X to Y\", \"Modified to...\", \"Updated from...\"\n");
-        output.push_str("  - \"Added new...\", \"Removed...\", \"Refactored...\"\n");
-        output.push_str("  - \"This implements...\", \"Here we...\", \"Now this...\"\n");
-        output.push_str("  - \"Note:\", \"Implementation of...\"\n");
-        output.push_str("WHY THIS IS BAD:\n");
-        output.push_str("  1. Code should be self-documenting - if you need to explain what changed, the code isn't clear enough\n");
-        output
-            .push_str("  2. These comments become outdated instantly and mislead future readers\n");
-        output.push_str(
-            "  3. Git history already tracks what changed - comments duplicate this poorly\n",
-        );
-        output.push_str("  4. It's a sign of rushing without proper refactoring\n\n");
-        output.push_str("ACTION REQUIRED:\n");
-        output.push_str("  -> REMOVE these memo comments immediately\n");
-        output.push_str("  -> If the code needs explanation, refactor it to be clearer instead\n");
-        output.push_str("  -> Use meaningful variable/function names that explain intent\n");
-        output.push_str("  -> Let git commit messages document the \"what\" and \"why\"\n\n");
-        output.push_str("Detected agent memo comments:\n");
-        for memo in agent_memo_comments {
-            output.push_str("  - Line ");
-            output.push_str(&memo.line_number.to_string());
-            output.push_str(": ");
-            output.push_str(memo.text.trim());
-            output.push('\n');
-        }
-        output.push_str("\n---\n\n");
-    }
+    output.push_str("COMMENT/DOCSTRING DETECTED - IMMEDIATE ACTION REQUIRED\n\n");
 
     output.push_str(
         "Your recent changes contain comments or docstrings, which triggered this hook.\n",

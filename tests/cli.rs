@@ -473,8 +473,8 @@ fn cli_given_strip_leaves_the_file_untouched_when_a_comment_is_ambiguous() -> st
     Ok(())
 }
 
-/// A scratch git root holding `.comment-checker.json` and a `src/app.py` that carries one
-/// `unnecessary-comment`, one `restates-code` comment, and one `vacuous-todo`.
+/// A scratch git root holding `.comment-checker.json` and a `src/app.py` that carries two
+/// `unnecessary-comment` comments and one `vacuous-todo`.
 fn approval_fixture(label: &str, config: &str) -> std::io::Result<(TempDir, PathBuf)> {
     let dir = TempDir::new(label)?;
     std::fs::create_dir_all(dir.path().join(".git"))?;
@@ -493,11 +493,11 @@ const APPROVAL_ORIGINAL: &str =
 
 #[test]
 fn cli_strip_removes_only_the_comments_a_remove_entry_approves() -> std::io::Result<()> {
-    // given: the config contract approves `unnecessary-comment` and the `restates-code` prefix
-    // for `src/**`, and nothing for the TODO
+    // given: the config contract approves `unnecessary-comment` for `src/**`, and nothing for
+    // the TODO
     let (dir, file) = approval_fixture(
         "remove-approved",
-        r#"{"remove":[{"glob":"src/**","reasons":["unnecessary-comment","restates-code"],"reason":"cleanup"}]}"#,
+        r#"{"remove":[{"glob":"src/**","reasons":["unnecessary-comment"],"reason":"cleanup"}]}"#,
     )?;
 
     // when
@@ -534,11 +534,11 @@ fn cli_strip_keeps_a_comment_when_no_remove_entry_matches_its_path_or_reason() -
     for (label, config) in [
         (
             "remove-other-glob",
-            r#"{"remove":[{"glob":"tests/**","reasons":["unnecessary-comment","restates-code","vacuous-todo"],"reason":"cleanup"}]}"#,
+            r#"{"remove":[{"glob":"tests/**","reasons":["unnecessary-comment","vacuous-todo"],"reason":"cleanup"}]}"#,
         ),
         (
             "remove-other-reason",
-            r#"{"remove":[{"glob":"src/**","reasons":["agent-memo","past-facing"],"reason":"cleanup"}]}"#,
+            r#"{"remove":[{"glob":"src/**","reasons":["commented-out-code"],"reason":"cleanup"}]}"#,
         ),
     ] {
         // given
@@ -644,7 +644,7 @@ fn cli_report_without_strip_ignores_remove_entries() -> std::io::Result<()> {
     // given: an approval that covers every flagged comment
     let (dir, file) = approval_fixture(
         "remove-report",
-        r#"{"remove":[{"glob":"**","reasons":["unnecessary-comment","restates-code","vacuous-todo"],"reason":"cleanup"}]}"#,
+        r#"{"remove":[{"glob":"**","reasons":["unnecessary-comment","vacuous-todo"],"reason":"cleanup"}]}"#,
     )?;
 
     // when
@@ -659,11 +659,7 @@ fn cli_report_without_strip_ignores_remove_entries() -> std::io::Result<()> {
     // then: the entry is neither an exemption nor a removal outside `--strip`
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
-    for reason in [
-        "unnecessary-comment",
-        "restates-code: counter",
-        "vacuous-todo",
-    ] {
+    for reason in ["unnecessary-comment", "vacuous-todo"] {
         assert!(stderr.contains(reason), "{reason} missing: {stderr}");
     }
     assert!(!stderr.contains("strip:"), "stderr: {stderr}");
@@ -756,7 +752,7 @@ fn run_checker_with_metrics(
 
 #[test]
 fn cli_metrics_flag_off_matches_the_flag_on_message_byte_for_byte() -> std::io::Result<()> {
-    // given: a payload that reports one agent memo
+    // given: a payload that reports one residual prose comment
     let input = r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# Changed from old to new\nx = 1\n"}}"##;
 
     // when
@@ -784,7 +780,7 @@ fn cli_metrics_flag_off_matches_the_flag_on_message_byte_for_byte() -> std::io::
         "{on_stderr}"
     );
     assert!(
-        on_stderr.contains("[check-comments] metrics: agent-memo 1"),
+        on_stderr.contains("[check-comments] metrics: unnecessary-comment 1"),
         "{on_stderr}"
     );
     Ok(())
@@ -806,31 +802,32 @@ fn cli_metrics_flag_other_values_emit_nothing() -> std::io::Result<()> {
 
 #[test]
 fn cli_metrics_report_withheld_reasons_with_distinct_keys() -> std::io::Result<()> {
-    // given: one prose comment the high floor drops, in a root whose config exempts an agent memo
+    // given: one prose comment the high floor drops, in a root whose config exempts a
+    // commented-out-code comment
     let dir = TempDir::new("metrics-withheld")?;
     std::fs::create_dir_all(dir.path().join(".git"))?;
     std::fs::write(
         dir.path().join(".comment-checker.json"),
-        r#"{"allow":[{"glob":"memo.py","reasons":["agent-memo"],"reason":"legacy notes approved"}]}"#,
+        r#"{"allow":[{"glob":"code.py","reasons":["commented-out-code"],"reason":"legacy notes approved"}]}"#,
     )?;
-    let memo_input = format!(
-        r##"{{"tool_name":"Write","tool_input":{{"file_path":"memo.py","content":"# Changed from old to new\nx = 1\n"}},"cwd":"{}"}}"##,
+    let code_input = format!(
+        r##"{{"tool_name":"Write","tool_input":{{"file_path":"code.py","content":"# x = 1;\nx = 1\n"}},"cwd":"{}"}}"##,
         dir.path().display()
     );
     let prose_input = r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# plain prose\nx = 1\n"}}"##;
 
     // when
-    let memo = run_checker_with_metrics(&memo_input, &[], Some("1"))?;
+    let code = run_checker_with_metrics(&code_input, &[], Some("1"))?;
     let prose = run_checker_with_metrics(prose_input, &["--min-confidence", "high"], Some("1"))?;
 
     // then: withheld findings carry their own key and the exit codes stay clean
-    assert_eq!(memo.status.code(), Some(0));
+    assert_eq!(code.status.code(), Some(0));
     assert_eq!(prose.status.code(), Some(0));
-    let memo_stderr = String::from_utf8_lossy(&memo.stderr);
+    let code_stderr = String::from_utf8_lossy(&code.stderr);
     let prose_stderr = String::from_utf8_lossy(&prose.stderr);
     assert!(
-        memo_stderr.contains("[check-comments] metrics: withheld-config:agent-memo 1"),
-        "{memo_stderr}"
+        code_stderr.contains("[check-comments] metrics: withheld-config:commented-out-code 1"),
+        "{code_stderr}"
     );
     assert!(
         prose_stderr
@@ -896,12 +893,13 @@ fn cli_strip_propose_lists_the_removal_without_writing() -> std::io::Result<()> 
 
 #[test]
 fn cli_strip_policy_ladder_matches_the_shared_tiers() -> std::io::Result<()> {
-    // given: a low reason (unnecessary-comment) and a high reason (agent-memo), each approved
+    // given: a low reason (unnecessary-comment) and a high reason (commented-out-code), each
+    // approved
     let dir = TempDir::new("policy-ladder")?;
     let file = dir.path().join("l.py");
     std::fs::write(
         dir.path().join(".comment-checker.json"),
-        r#"{"remove":[{"glob":"l.py","reasons":["unnecessary-comment","agent-memo"],"reason":"bulk cleanup approved for this tree"}]}"#,
+        r#"{"remove":[{"glob":"l.py","reasons":["unnecessary-comment","commented-out-code"],"reason":"bulk cleanup approved for this tree"}]}"#,
     )?;
     let input = strip_payload("l.py", dir.path());
     let cases = [
@@ -913,17 +911,17 @@ fn cli_strip_policy_ladder_matches_the_shared_tiers() -> std::io::Result<()> {
             "removed 1 flagged comment(s)",
         ),
         (
-            "# Changed from old to new\nx = 1\n",
+            "# x = 1;\nx = 2\n",
             "conservative",
             "removed 1 flagged comment(s)",
         ),
         (
-            "# Changed from old to new\nx = 1\n",
+            "# x = 1;\nx = 2\n",
             "balanced",
             "removed 1 flagged comment(s)",
         ),
         (
-            "# Changed from old to new\nx = 1\n",
+            "# x = 1;\nx = 2\n",
             "aggressive",
             "removed 1 flagged comment(s)",
         ),
