@@ -1,9 +1,9 @@
 {
   "tolerance_percent": 35.0,
-  "built_from": "f3e0f74954dc6cbda8349234c69783e384ee7c48",
+  "built_from": "489ed4419a005bceb7d6212252a83854b510bcb9",
   "profiles": {
     "release": {
-      "ratio": 3.037616
+      "ratio": 3.04949
     }
   }
 }
