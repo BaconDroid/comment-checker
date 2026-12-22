@@ -234,7 +234,7 @@ fn check_hook_input_simple_cases_report_expected_verdicts() {
 
 #[test]
 fn check_hook_input_with_options_docstrings_toggle_controls_docstring_findings() {
-    let input = r#"{"tool_name":"Write","tool_input":{"file_path":"test.py","content":"\"\"\"doc\"\"\"\nprint(1)"}}"#;
+    let input = r#"{"tool_name":"Write","tool_input":{"file_path":"test.py","content":"def _private():\n    \"\"\"doc\"\"\"\n    pass"}}"#;
 
     for (include_docstrings, expected_exit) in [(false, 0), (true, 2)] {
         let result = check_hook_input_with_options(input, "", include_docstrings);
@@ -465,6 +465,43 @@ value_{index} = {index}
         payload["cwd"] = serde_json::json!(cwd);
     }
     payload.to_string()
+}
+
+#[test]
+fn check_hook_input_given_consecutive_line_comments_counts_one_block_per_comment() {
+    // given: 10 blocks of three consecutive comment lines (30 lines, but 10 comments)
+    let mut content = String::new();
+    for index in 0..10 {
+        write!(
+            content,
+            "// narration {index} line one\n// narration {index} line two\n// narration {index} line three\nlet value_{index} = {index};\n"
+        )
+        .unwrap();
+    }
+    let input = serde_json::json!({
+        "tool_name": "Write",
+        "tool_input": { "file_path": "src/app.js", "content": content },
+    })
+    .to_string();
+
+    // when
+    let result = check_hook_input(&input, "");
+
+    // then: one XML comment per block, and the volume counter is not inflated past the limit
+    assert_eq!(result.exit_code, 2, "{}", result.message);
+    assert_eq!(result.message.matches("<comment ").count(), 10);
+    assert!(
+        !result.message.contains("comment-volume"),
+        "message: {}",
+        result.message
+    );
+    assert!(
+        result
+            .message
+            .contains("// narration 0 line three</comment>"),
+        "message: {}",
+        result.message
+    );
 }
 
 #[test]
@@ -759,7 +796,7 @@ fn check_hook_input_given_config_exemption_drops_the_duplicate_finding() {
 fn check_hook_input_given_write_baseline_reports_only_added_comments() {
     // given: a git root whose HEAD already holds the legacy file with one old comment
     let root = git_root_fixture("baseline");
-    std::fs::write(root.join("app.py"), "# legacy note\nx = 1\n").unwrap();
+    std::fs::write(root.join("app.py"), "# legacy note\nx = 1\ny = 2\n").unwrap();
     let git = |args: &[&str]| {
         std::process::Command::new("git")
             .args(args)
@@ -778,7 +815,7 @@ fn check_hook_input_given_write_baseline_reports_only_added_comments() {
         "-qm",
         "base",
     ]);
-    let content = "# legacy note\n# fresh note\nx = 1\n";
+    let content = "# legacy note\nx = 1\n# fresh note\ny = 2\n";
     let input = serde_json::json!({
         "tool_name": "Write",
         "tool_input": { "file_path": "app.py", "content": content },
@@ -804,7 +841,7 @@ fn check_hook_input_given_write_baseline_reports_only_added_comments() {
         "baseline stderr: {baseline_message}"
     );
     assert!(
-        baseline_message.contains("<comment line-number=\"2\""),
+        baseline_message.contains("<comment line-number=\"3\""),
         "baseline stderr: {baseline_message}"
     );
     assert!(

@@ -1,4 +1,5 @@
 use comment_checker::detector::CommentDetector;
+use comment_checker::filters::apply_filters;
 use comment_checker::language::language_for_path;
 use comment_checker::models::CommentType;
 
@@ -307,6 +308,68 @@ fn detect_given_rust_doc_comment_is_a_docstring() {
 }
 
 #[test]
+fn detect_given_consecutive_line_comments_folds_them_into_one_block() {
+    // given: consecutive same-marker line comments in three marker styles
+    let detector = CommentDetector::new();
+    let cases = [
+        (
+            "app.js",
+            "// first line\n// second line\nconst x = 1;",
+            "// first line\n// second line",
+        ),
+        (
+            "app.py",
+            "# first line\n# second line\nx = 1",
+            "# first line\n# second line",
+        ),
+        (
+            "app.lua",
+            "-- first line\n-- second line\nlocal x = 1",
+            "-- first line\n-- second line",
+        ),
+    ];
+
+    // when / then: each block is one comment on its first line with the full block text
+    for (path, source, expected_text) in cases {
+        let comments = detector.detect(source, path, false);
+        assert_eq!(comments.len(), 1, "{path}: {comments:?}");
+        assert_eq!(comments[0].line_number, 1, "{path}");
+        assert_eq!(comments[0].text, expected_text, "{path}");
+    }
+}
+
+#[test]
+fn detect_given_line_comments_separated_by_a_blank_line_keeps_two() {
+    // given: a blank line breaks the contiguous block
+    let detector = CommentDetector::new();
+    let code = "# first line\n\n# second line\nx = 1";
+
+    // when
+    let comments = detector.detect(code, "app.py", false);
+
+    // then
+    assert_eq!(comments.len(), 2, "{comments:?}");
+    assert_eq!(comments[0].line_number, 1);
+    assert_eq!(comments[1].line_number, 3);
+}
+
+#[test]
+fn detect_given_mixed_line_and_block_comments_keeps_them_separate() {
+    // given: block comments are already one node and must not fold into a line-comment block
+    let detector = CommentDetector::new();
+    let code = "// first\n/* block */\n// last\nconst x = 1;";
+
+    // when
+    let comments = detector.detect(code, "app.js", false);
+
+    // then
+    assert_eq!(comments.len(), 3, "{comments:?}");
+    assert_eq!(comments[0].comment_type, CommentType::Line);
+    assert_eq!(comments[1].comment_type, CommentType::Block);
+    assert_eq!(comments[2].comment_type, CommentType::Line);
+}
+
+#[test]
 fn detect_given_rust_plain_comment_is_not_a_docstring() {
     // given
     let detector = CommentDetector::new();
@@ -490,6 +553,52 @@ const CLEAN_CASES: [(&str, &str); 35] = [
     ("main.r", "x <- 1\n"),
     ("main.zig", "pub fn main() void {}\n"),
 ];
+
+#[test]
+fn detect_given_exported_doc_comment_spares_only_public_declarations() {
+    // given
+    let detector = CommentDetector::new();
+    let cases = [
+        ("lib.rs", "/// Plain doc.\npub fn f() {}", 0),
+        ("lib.rs", "/** Block doc. */\npub struct S;", 0),
+        ("lib.rs", "/// Private doc.\nfn f() {}", 1),
+        ("lib.rs", "/// Crate doc.\npub(crate) fn f() {}", 1),
+        ("lib.rs", "/// Private markup.\n/// # Panics\nfn f() {}", 0),
+        ("app.ts", "/** Exported doc. */\nexport function f() {}", 0),
+        ("app.ts", "/** Local doc. */\nfunction f() {}", 1),
+        ("App.java", "/** Public doc. */\npublic class A {}", 0),
+        ("App.java", "/** Package doc. */\nclass A {}", 1),
+        ("App.java", "/** Protected doc. */\nprotected class A {}", 1),
+        ("app.py", "\"\"\"Module doc.\"\"\"\nimport os", 0),
+        (
+            "app.py",
+            "def foo():\n    \"\"\"Public doc.\"\"\"\n    pass",
+            0,
+        ),
+        (
+            "app.py",
+            "@decorator\ndef foo():\n    \"\"\"Decorated doc.\"\"\"\n    pass",
+            0,
+        ),
+        (
+            "app.py",
+            "def _foo():\n    \"\"\"Private doc.\"\"\"\n    pass",
+            1,
+        ),
+    ];
+
+    // when
+    for (path, source, expected_flag) in cases {
+        let comments = detector.detect(source, path, true);
+        assert_eq!(comments.len(), 1, "{path}: {comments:?}");
+        let filtered = apply_filters(&comments);
+        assert_eq!(
+            filtered.len(),
+            expected_flag,
+            "{path}: {source:?} -> {comments:?}"
+        );
+    }
+}
 
 #[test]
 fn pipeline_coverage_given_every_language_clean_fixtures_report_no_comments() {

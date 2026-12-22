@@ -147,7 +147,11 @@ impl CommentDetector {
         let added = engine::added_lines(old_string, new_string);
         comments
             .into_iter()
-            .filter(|comment| added.contains(&comment.line_number.saturating_sub(1)))
+            .filter(|comment| {
+                let first = comment.line_number.saturating_sub(1);
+                let last = comment.last_line_number().saturating_sub(1);
+                (first..=last).any(|line| added.contains(&line))
+            })
             .collect()
     }
 }
@@ -279,20 +283,19 @@ fn extract(
     row_offset: usize,
     include_docstrings: bool,
 ) -> Vec<CommentInfo> {
-    let source = content.as_bytes();
-    let mut comments = captures_to_comments(
-        &runtime.comment_query,
+    let input = CaptureInput {
         tree,
-        source,
+        source: content.as_bytes(),
         file_path,
-        false,
+        language_name: &runtime.name,
         row_offset,
-    );
+    };
+    let mut comments = captures_to_comments(&runtime.comment_query, &input, false);
     if include_docstrings {
         let docstrings = runtime.docstring_query.as_ref().map_or_else(
             || {
                 if runtime.name == "python" {
-                    python_docstrings(content, file_path, row_offset)
+                    python_docstrings(content, tree, file_path, row_offset)
                 } else {
                     Vec::new()
                 }
@@ -301,20 +304,22 @@ fn extract(
                 if tree.root_node().has_error() {
                     Vec::new()
                 } else {
-                    docstrings_from_query(
-                        docstring_query,
-                        tree,
-                        source,
-                        file_path,
-                        &runtime.name,
-                        row_offset,
-                    )
+                    docstrings_from_query(docstring_query, &input)
                 }
             },
         );
-        merge_docstrings(&mut comments, docstrings, content);
+        merge_docstrings(&mut comments, docstrings);
     }
+    group_line_comment_blocks(&mut comments, content);
     comments
+}
+
+struct CaptureInput<'a> {
+    tree: &'a tree_sitter::Tree,
+    source: &'a [u8],
+    file_path: &'a str,
+    language_name: &'a str,
+    row_offset: usize,
 }
 
 /// Land a docstring capture on the range the comment query already found.
@@ -322,7 +327,7 @@ fn extract(
 /// Both queries match `/** ... */`, and `dedupe_by` keeps the first entry, so appending the
 /// docstring would lose to the plain capture. A plain capture is typed `Block`, and only a
 /// `Docstring` earns the contract-markup promotion, so losing here silences `@param` entirely.
-fn merge_docstrings(comments: &mut Vec<CommentInfo>, docstrings: Vec<CommentInfo>, content: &str) {
+fn merge_docstrings(comments: &mut Vec<CommentInfo>, docstrings: Vec<CommentInfo>) {
     for docstring in docstrings {
         let key = (docstring.line_number, docstring.normalized_text());
         let existing = comments
@@ -333,31 +338,20 @@ fn merge_docstrings(comments: &mut Vec<CommentInfo>, docstrings: Vec<CommentInfo
             None => comments.push(docstring),
         }
     }
-    group_rustdoc_blocks(comments, content);
 }
 
-/// Fold consecutive `///` lines into the one doc block rustdoc reads.
+/// Fold consecutive same-marker line comments into the one block they read as.
 ///
-/// `# Panics` documents the whole item, so a block that carries it has to be a single comment
-/// for the sparing rule to see the section. Only contiguous byte ranges fold, which keeps
-/// `content[start..end] == text` exactly true for `locate_comment`.
-fn group_rustdoc_blocks(comments: &mut Vec<CommentInfo>, content: &str) {
+/// A multi-line `//`, `#`, `--`, or `///` block is one comment for filtering, severity, volume,
+/// and XML reporting. Block comments are already one node and stay separate. Only contiguous
+/// byte ranges on consecutive lines fold, and the merged span covers the whole block, so
+/// `content[start..end] == text` stays exact for `locate_comment` and `--strip`.
+fn group_line_comment_blocks(comments: &mut Vec<CommentInfo>, content: &str) {
     let mut index = 0;
     while index < comments.len() {
         let start = index;
         while index + 1 < comments.len() {
-            let current = &comments[index];
-            let next = &comments[index + 1];
-            let contiguous = match (current.byte_span, next.byte_span) {
-                (Some((_, current_end)), Some((next_start, _))) => current_end == next_start,
-                _ => false,
-            };
-            let rustdoc = current.comment_type == CommentType::Docstring
-                && next.comment_type == CommentType::Docstring
-                && current.text.trim_start().starts_with("///")
-                && next.text.trim_start().starts_with("///")
-                && next.line_number == current.line_number + 1;
-            if !(contiguous && rustdoc) {
+            if !same_line_comment_block(&comments[index], &comments[index + 1], content) {
                 break;
             }
             index += 1;
@@ -369,13 +363,12 @@ fn group_rustdoc_blocks(comments: &mut Vec<CommentInfo>, content: &str) {
             else {
                 break;
             };
-            let block = &content[first_start..last_end];
             let line_number = first.line_number;
             let file_path = first.file_path.clone();
             let comment_type = first.comment_type;
             let is_docstring = first.is_docstring;
             comments[start] = CommentInfo {
-                text: block.to_owned(),
+                text: content[first_start..last_end].to_owned(),
                 line_number,
                 file_path,
                 comment_type,
@@ -388,6 +381,50 @@ fn group_rustdoc_blocks(comments: &mut Vec<CommentInfo>, content: &str) {
         }
         index += 1;
     }
+}
+
+fn same_line_comment_block(current: &CommentInfo, next: &CommentInfo, content: &str) -> bool {
+    let Some(marker) = line_comment_marker(current) else {
+        return false;
+    };
+    if line_comment_marker(next) != Some(marker) || next.line_number != current.line_number + 1 {
+        return false;
+    }
+    match (current.byte_span, next.byte_span) {
+        (Some((_, current_end)), Some((next_start, _))) => {
+            current_end <= next_start
+                && content
+                    .get(current_end..next_start)
+                    .is_some_and(|gap| gap.chars().all(|c| matches!(c, ' ' | '\t' | '\r' | '\n')))
+        }
+        _ => false,
+    }
+}
+
+/// The leading marker of a line comment, or `None` for a block comment or a line without one.
+///
+/// Rustdoc `///` gets its own marker so a doc block does not merge into a plain `//` block; other
+/// docstrings are block comments or string literals and never fold here.
+fn line_comment_marker(comment: &CommentInfo) -> Option<&'static str> {
+    if comment.comment_type == CommentType::Block {
+        return None;
+    }
+    let trimmed = comment.text.trim_start();
+    let marker = if trimmed.starts_with("///") {
+        "///"
+    } else if trimmed.starts_with("//") {
+        "//"
+    } else if trimmed.starts_with('#') {
+        "#"
+    } else if trimmed.starts_with("--") {
+        "--"
+    } else {
+        return None;
+    };
+    if comment.comment_type == CommentType::Docstring && marker != "///" {
+        return None;
+    }
+    Some(marker)
 }
 
 fn detects_injected(
@@ -409,29 +446,29 @@ fn detects_injected(
     ))
 }
 
-/// Query captures as `(row, node kind, text, start byte, end byte)`.
+/// Query captures as `(row, node kind, text, start byte, end byte, public doc)`.
 ///
 /// The range is kept here because the removal pass edits the exact node while `engine::capture_texts`
 /// only feeds reporting.
 fn capture_ranges(
     query: &Query,
-    tree: &tree_sitter::Tree,
-    source: &[u8],
-) -> Vec<(usize, &'static str, String, usize, usize)> {
+    input: &CaptureInput<'_>,
+) -> Vec<(usize, &'static str, String, usize, usize, bool)> {
     let mut cursor = QueryCursor::new();
-    cursor.set_byte_range(0..source.len());
-    let mut captures = cursor.captures(query, tree.root_node(), source);
+    cursor.set_byte_range(0..input.source.len());
+    let mut captures = cursor.captures(query, input.tree.root_node(), input.source);
     let mut out = Vec::new();
     captures.advance();
     while let Some((query_match, capture_index)) = captures.get() {
         if let Some(capture) = query_match.captures.get(*capture_index) {
-            if let Ok(text) = capture.node.utf8_text(source) {
+            if let Ok(text) = capture.node.utf8_text(input.source) {
                 out.push((
                     capture.node.start_position().row,
                     capture.node.kind(),
                     text.to_owned(),
                     capture.node.start_byte(),
                     capture.node.end_byte(),
+                    is_public_doc_attachment(input.language_name, text, capture.node),
                 ));
             }
         }
@@ -442,15 +479,12 @@ fn capture_ranges(
 
 fn captures_to_comments(
     query: &Query,
-    tree: &tree_sitter::Tree,
-    source: &[u8],
-    file_path: &str,
+    input: &CaptureInput<'_>,
     force_docstring: bool,
-    row_offset: usize,
 ) -> Vec<CommentInfo> {
-    capture_ranges(query, tree, source)
+    capture_ranges(query, input)
         .into_iter()
-        .map(|(row, node_kind, text, start, end)| {
+        .map(|(row, node_kind, text, start, end, is_public_api_doc)| {
             let comment_type = if force_docstring {
                 CommentType::Docstring
             } else {
@@ -458,39 +492,146 @@ fn captures_to_comments(
             };
             let mut comment = CommentInfo::new(
                 text,
-                row + 1 + row_offset,
-                file_path,
+                row + 1 + input.row_offset,
+                input.file_path,
                 comment_type,
                 force_docstring,
             );
             // An injected range indexes the injected text, not the host file the removal pass
             // edits, so only a host capture carries a usable span.
-            comment.byte_span = (row_offset == 0).then_some((start, end));
+            comment.byte_span = (input.row_offset == 0).then_some((start, end));
+            comment.is_public_api_doc = is_public_api_doc;
             comment
         })
         .collect()
 }
 
-fn docstrings_from_query(
-    query: &Query,
-    tree: &tree_sitter::Tree,
-    source: &[u8],
-    file_path: &str,
-    language_name: &str,
-    row_offset: usize,
-) -> Vec<CommentInfo> {
-    let mut docstrings = captures_to_comments(query, tree, source, file_path, true, row_offset);
-    if let Some(prefix) = docstring_prefix(language_name) {
+fn docstrings_from_query(query: &Query, input: &CaptureInput<'_>) -> Vec<CommentInfo> {
+    let mut docstrings = captures_to_comments(query, input, true);
+    if let Some(prefix) = docstring_prefix(input.language_name) {
         docstrings.retain(|comment| comment.text.trim_start().starts_with(prefix));
     }
     docstrings
+}
+
+fn is_doc_comment(language_name: &str, text: &str) -> bool {
+    let trimmed = text.trim_start();
+    match language_name {
+        "rust" => trimmed.starts_with("///") || trimmed.starts_with("/**"),
+        "javascript" | "typescript" | "tsx" | "java" => trimmed.starts_with("/**"),
+        _ => false,
+    }
+}
+
+fn is_public_doc_attachment(language_name: &str, text: &str, node: tree_sitter::Node<'_>) -> bool {
+    if !is_doc_comment(language_name, text) {
+        return false;
+    }
+    match language_name {
+        "rust" => rust_doc_targets_public_item(node),
+        "javascript" | "typescript" | "tsx" => jsdoc_targets_export(node),
+        "java" => javadoc_targets_public_declaration(node),
+        _ => false,
+    }
+}
+
+fn rust_doc_targets_public_item(node: tree_sitter::Node<'_>) -> bool {
+    let mut sibling = node.next_named_sibling();
+    while let Some(next) = sibling {
+        match next.kind() {
+            "attribute_item" | "line_comment" | "block_comment" => {
+                sibling = next.next_named_sibling();
+            }
+            kind => return rust_is_public_item(next, kind),
+        }
+    }
+    false
+}
+
+fn rust_is_public_item(node: tree_sitter::Node<'_>, kind: &str) -> bool {
+    if !matches!(
+        kind,
+        "function_item"
+            | "struct_item"
+            | "enum_item"
+            | "trait_item"
+            | "type_item"
+            | "const_item"
+            | "static_item"
+            | "mod_item"
+            | "use_declaration"
+    ) {
+        return false;
+    }
+    let mut index = 0;
+    while let Some(child) = node.child(index) {
+        if child.kind() == "visibility_modifier" {
+            return child.named_child_count() == 0;
+        }
+        index += 1;
+    }
+    false
+}
+
+fn jsdoc_targets_export(node: tree_sitter::Node<'_>) -> bool {
+    let mut sibling = node.next_named_sibling();
+    while let Some(next) = sibling {
+        match next.kind() {
+            "decorator" => sibling = next.next_named_sibling(),
+            "export_statement" => return true,
+            _ => return false,
+        }
+    }
+    false
+}
+
+fn javadoc_targets_public_declaration(node: tree_sitter::Node<'_>) -> bool {
+    let Some(next) = node.next_named_sibling() else {
+        return false;
+    };
+    if !matches!(
+        next.kind(),
+        "class_declaration"
+            | "interface_declaration"
+            | "enum_declaration"
+            | "record_declaration"
+            | "annotation_type_declaration"
+            | "method_declaration"
+            | "constructor_declaration"
+            | "compact_constructor_declaration"
+            | "field_declaration"
+            | "constant_declaration"
+    ) {
+        return false;
+    }
+    let mut index = 0;
+    while let Some(child) = next.child(index) {
+        if child.kind() == "modifiers" {
+            let mut modifier_index = 0;
+            while let Some(modifier) = child.child(modifier_index) {
+                if modifier.kind() == "public" {
+                    return true;
+                }
+                modifier_index += 1;
+            }
+            return false;
+        }
+        index += 1;
+    }
+    false
 }
 
 /// Every Python triple-quoted docstring, as one comment spanning its delimiters.
 ///
 /// Contract markup further down (`Args:`, `Returns:`) is then part of the text the sparing rule
 /// reads, and the closing delimiter is not a comment of its own.
-fn python_docstrings(content: &str, file_path: &str, row_offset: usize) -> Vec<CommentInfo> {
+fn python_docstrings(
+    content: &str,
+    tree: &tree_sitter::Tree,
+    file_path: &str,
+    row_offset: usize,
+) -> Vec<CommentInfo> {
+    let public_spans = python_public_docstring_spans(tree, content.as_bytes());
     let mut comments = Vec::new();
     let mut pos = 0;
     while pos < content.len() {
@@ -527,10 +668,91 @@ fn python_docstrings(content: &str, file_path: &str, row_offset: usize) -> Vec<C
         if row_offset == 0 {
             comment.byte_span = Some((start, end));
         }
+        comment.is_public_api_doc = public_spans.contains(&(start, end));
         comments.push(comment);
         pos = end;
     }
     comments
+}
+
+fn python_public_docstring_spans(tree: &tree_sitter::Tree, source: &[u8]) -> Vec<(usize, usize)> {
+    let mut spans = Vec::new();
+    let root = tree.root_node();
+    let mut first_statement = true;
+    let mut index = 0;
+    while let Some(child) = root.named_child(index) {
+        if child.kind() == "comment" {
+            index += 1;
+            continue;
+        }
+        if first_statement {
+            first_statement = false;
+            if let Some(string) = python_string_node(child) {
+                spans.push((string.start_byte(), string.end_byte()));
+            }
+        }
+        if let Some(definition) = python_definition_node(child) {
+            if let Some(name) = definition
+                .child_by_field_name("name")
+                .and_then(|name| name.utf8_text(source).ok())
+            {
+                if !name.starts_with('_') {
+                    if let Some(body) = definition.child_by_field_name("body") {
+                        if let Some(statement) = python_first_statement(body) {
+                            if let Some(string) = python_string_node(statement) {
+                                spans.push((string.start_byte(), string.end_byte()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        index += 1;
+    }
+    spans
+}
+
+fn python_definition_node(node: tree_sitter::Node<'_>) -> Option<tree_sitter::Node<'_>> {
+    if matches!(node.kind(), "function_definition" | "class_definition") {
+        return Some(node);
+    }
+    if node.kind() != "decorated_definition" {
+        return None;
+    }
+    let mut index = 0;
+    while let Some(child) = node.named_child(index) {
+        if matches!(child.kind(), "function_definition" | "class_definition") {
+            return Some(child);
+        }
+        index += 1;
+    }
+    None
+}
+
+fn python_string_node(node: tree_sitter::Node<'_>) -> Option<tree_sitter::Node<'_>> {
+    if node.kind() == "string" {
+        return Some(node);
+    }
+    if node.kind() == "expression_statement"
+        && node.named_child_count() == 1
+        && node
+            .named_child(0)
+            .is_some_and(|child| child.kind() == "string")
+    {
+        return node.named_child(0);
+    }
+    None
+}
+
+fn python_first_statement(node: tree_sitter::Node<'_>) -> Option<tree_sitter::Node<'_>> {
+    let mut index = 0;
+    while let Some(child) = node.named_child(index) {
+        if child.kind() != "comment" {
+            return Some(child);
+        }
+        index += 1;
+    }
+    None
 }
 
 fn collect_injected_comments(

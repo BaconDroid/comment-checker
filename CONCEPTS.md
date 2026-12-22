@@ -14,8 +14,8 @@ memory. So the target is "lean", not "empty".
   Flagged.
 - **Intent** (comment): a constraint, workaround, license, public API doc or non-obvious
   reason the code cannot show. Kept only in a structural form the checker spares (license,
-  generated notice, public-API markup, attribution); bare prose rationale is reported as
-  `unnecessary-comment`.
+  generated notice, public-API doc attachment or markup, attribution); bare prose rationale is
+  reported as `unnecessary-comment`.
 - **Scaffolding** (test): left over from the agent's own debugging or exploration (probes,
   duplicates, tautologies, hollow tests, source greps, mocks of the unit under test).
   Superfluous.
@@ -32,9 +32,11 @@ memory. So the target is "lean", not "empty".
 ## Verdict and kind
 
 A **finding** is one reported problem: `comment-checker` reports a `<comment>` element,
-`test-checker` a `<finding>` element. A **kind** (called `reason` on a comment and `rule` on a
-finding) names *why* the element was reported. Naming the reason never changes *whether* something is
-reported — it only tells the reader and the agent what to do about it.
+`test-checker` a `<finding>` element. A consecutive block of same-marker line comments on adjacent
+lines is one comment, so it produces one finding at its first line. A **kind** (called `reason` on a
+comment and `rule` on a finding) names *why* the element was reported. Naming the reason never
+changes *whether* something is reported - it only tells the reader and the agent what to do about
+it.
 
 `comment-checker` reports every comment that is neither justified nor proven benign, and a kind
 refines *why* it is reported — it does not gate whether it is. A repo may instead report only the

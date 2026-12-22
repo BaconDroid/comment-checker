@@ -31,7 +31,8 @@ pub struct BddFilter;
 impl BddFilter {
     #[must_use]
     pub fn should_skip(&self, comment: &CommentInfo) -> bool {
-        let normalized = engine::strip_one_prefix(comment.text.trim(), &["#", "//", "--"]);
+        let first_line = comment.text.lines().next().unwrap_or_default().trim();
+        let normalized = engine::strip_one_prefix(first_line, &["#", "//", "--"]);
         engine::BDD_KEYWORDS
             .iter()
             .any(|keyword| normalized.eq_ignore_ascii_case(keyword))
@@ -103,7 +104,10 @@ fn marker_offset(text: &str) -> Option<usize> {
 /// `comment-checker: allow <reason-class> -- <justification>`, where the class is one of
 /// [`SPARED_CLASSES`].
 fn marker_validity(text: &str, offset: usize) -> MarkerValidity {
-    let rest = trim_comment_terminator(&text[offset + SUPPRESSION_MARKER.len()..]);
+    // A marker's tail ends at its own line: a grouped block's following lines are not part of it.
+    let rest = &text[offset + SUPPRESSION_MARKER.len()..];
+    let line = rest.split(['\n', '\r']).next().unwrap_or(rest);
+    let rest = trim_comment_terminator(line);
     if rest.is_empty() {
         return MarkerValidity::Valid;
     }
@@ -375,8 +379,9 @@ fn is_attribution(comment: &CommentInfo) -> bool {
 }
 
 fn is_public_api_doc(comment: &CommentInfo) -> bool {
-    comment.comment_type == CommentType::Docstring
-        && any_contains(&comment.normalized_text(), DOC_MARKUP)
+    comment.is_public_api_doc
+        || (comment.comment_type == CommentType::Docstring
+            && any_contains(&comment.normalized_text(), DOC_MARKUP))
 }
 
 /// A line that reads as commented-out code: an assignment, an arrow/brace construct, or a statement
@@ -828,6 +833,7 @@ pub(crate) fn apply_filters_with_markers(
                         ("severity".to_owned(), Severity::Low.as_str().to_owned()),
                     ]),
                     byte_span: None,
+                    is_public_api_doc: false,
                 };
                 findings.insert(first + 1, volume);
             }
@@ -950,6 +956,7 @@ fn append_duplicate_findings(
                     ("severity".to_owned(), Severity::Low.as_str().to_owned()),
                 ]),
                 byte_span: None,
+                is_public_api_doc: false,
             },
         ));
     }
