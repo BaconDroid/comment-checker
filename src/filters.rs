@@ -534,16 +534,6 @@ struct ConfigEntry {
     reason: String,
 }
 
-/// Which flagged comments `--strip` may remove.
-#[derive(Debug, Default)]
-enum RemovalPolicy {
-    /// No config states an approval list, so every flagged comment is removable.
-    #[default]
-    Unrestricted,
-    /// Only a comment matching one of these rules is removable; an empty list approves nothing.
-    Approved(Vec<ConfigRule>),
-}
-
 impl ConfigRule {
     fn matches(&self, relative: &str, reason: &str) -> bool {
         glob_matches(&self.glob, relative) && self.reasons.iter().any(|listed| listed == reason)
@@ -574,7 +564,7 @@ fn valid_rules(entries: &[ConfigEntry]) -> Vec<ConfigRule> {
 #[derive(Debug, Default)]
 pub(crate) struct SuppressionConfig {
     entries: Vec<ConfigRule>,
-    removal: RemovalPolicy,
+    removals: Vec<ConfigRule>,
     root: Option<String>,
 }
 
@@ -582,12 +572,12 @@ impl SuppressionConfig {
     /// Read the config from the git root that contains the payload `cwd`.
     ///
     /// The walk stops at the first ancestor holding `.git`; a config in any other directory is
-    /// ignored. A missing, unreadable, or malformed file yields no exemptions, and an entry with
-    /// a blank glob, no reasons, or a blank reason is dropped.
+    /// ignored. A missing, unreadable, or malformed file yields no exemptions and no removals, and
+    /// an entry with a blank glob, no reasons, or a blank reason is dropped.
     ///
-    /// Removal stays unrestricted until a config states an approval list: a parsed file with a
-    /// `remove` array, or a file that exists but cannot be read or parsed, approves only the valid
-    /// `remove` entries (none, for the unreadable file), so a broken config never widens `--strip`.
+    /// Removal always requires a valid matching `remove` entry: a missing file, a file without a
+    /// `remove` key, an empty or unparseable file, and a `remove` array with no valid entry all
+    /// approve nothing.
     pub(crate) fn load(cwd: Option<&str>) -> Self {
         let Some((root, _)) = payload_git_root(cwd) else {
             return Self::default();
@@ -596,7 +586,7 @@ impl SuppressionConfig {
         let path = root.join(CONFIG_FILE_NAME);
         let mut config = Self {
             entries: Vec::new(),
-            removal: RemovalPolicy::Unrestricted,
+            removals: Vec::new(),
             root: Some(root_text),
         };
         if !path.is_file() {
@@ -606,12 +596,11 @@ impl SuppressionConfig {
             .ok()
             .and_then(|raw| serde_json::from_str::<ConfigFile>(&raw).ok());
         let Some(file) = parsed else {
-            config.removal = RemovalPolicy::Approved(Vec::new());
             return config;
         };
         config.entries = valid_rules(&file.allow);
         if let Some(remove) = &file.remove {
-            config.removal = RemovalPolicy::Approved(valid_rules(remove));
+            config.removals = valid_rules(remove);
         }
         config
     }
@@ -629,15 +618,16 @@ impl SuppressionConfig {
 
     /// Whether `--strip` may remove a flagged comment with `reason` in `file_path`.
     ///
-    /// Only `remove` entries approve; an `allow` entry never does.
+    /// Only a matching `remove` entry approves; with no entry nothing is removable, and an `allow`
+    /// entry never approves a removal.
     pub(crate) fn approves_removal(&self, file_path: &str, reason: &str) -> bool {
-        match &self.removal {
-            RemovalPolicy::Unrestricted => true,
-            RemovalPolicy::Approved(rules) => {
-                let relative = relative_to_cwd(file_path, self.root.as_deref());
-                rules.iter().any(|rule| rule.matches(&relative, reason))
-            }
+        if self.removals.is_empty() {
+            return false;
         }
+        let relative = relative_to_cwd(file_path, self.root.as_deref());
+        self.removals
+            .iter()
+            .any(|rule| rule.matches(&relative, reason))
     }
 }
 

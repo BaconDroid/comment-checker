@@ -275,22 +275,21 @@ message gains a trailing `[comment-checker] strip: ...` summary.
   analyzes its full content, so the report is the one a whole-file `Write` would produce - a partial
   `Edit`/`MultiEdit` fragment is not enough to decide what to rewrite. When the file is missing the
   run falls back to the payload content and reports it without rewriting anything.
-- **Removable set.** Every comment the run flags is removed, subject to the
-  [strip policy](#strip-policy). Structural justifications (license, generated,
-  public-API/attribution), BDD markers and shebangs are never flagged, so they are never
-  removed; directives and the opt-out marker spare a comment unless the comment is a proven
-  smell. A `comment-checker: allow` marker suppresses the run and leaves the
-  file untouched.
-  Flagged docstrings are removable too.
-- **Approved removals.** `<git root>/.comment-checker.json` may carry `"remove": [{"glob", "reasons",
-  "reason"}]`. When it does, `--strip` removes a flagged comment only if its path matches a `glob`
-  and its reason is in that entry's `reasons`. Every other flagged comment is kept, still listed in the report, and
-  counted in the summary as `kept N flagged comment(s) awaiting approval`. An entry with a blank
-  `glob`, no `reasons`, or a blank `reason` is dropped, so `"remove": []` approves nothing, and a
-  config file that cannot be parsed approves nothing. Only `--strip` reads `remove`; it never
-  exempts a finding, and an `allow` entry never approves a removal. With no `remove` key (or no
-  config) the [strip policy](#strip-policy) alone decides: `balanced` keeps the low-tier prose, and
-  `aggressive` removes it.
+- **Removable set.** Every flagged comment is a removal candidate, but only comments matching an
+  approved `remove` entry (below) and allowed by the [strip policy](#strip-policy) are removed.
+  Structural justifications (license, generated, public-API/attribution), BDD markers and shebangs
+  are never flagged, so they are never removed; directives and the opt-out marker spare a comment
+  unless the comment is a proven smell. A `comment-checker: allow` marker suppresses the run and
+  leaves the file untouched. Flagged docstrings are removable too.
+- **Approved removals.** Removal always requires a matching entry in
+  `<git root>/.comment-checker.json`: `"remove": [{"glob", "reasons", "reason"}]`. `--strip` removes a
+  flagged comment only if its path matches a `glob` and its reason is in that entry's `reasons`.
+  Every other flagged comment is kept, still listed in the report, and counted in the summary as
+  `kept N flagged comment(s) awaiting approval`. An entry with a blank `glob`, no `reasons`, or a
+  blank `reason` is dropped, so `"remove": []` approves nothing. A missing config, a config without
+  a `remove` key, an empty or unparseable config, and a config with no valid `remove` entry all
+  approve nothing. Only `--strip` reads `remove`; it never exempts a finding, and an `allow` entry
+  never approves a removal.
 - **Rewrite rules.** A comment that owns its line removes the whole line including its ending. A
   trailing comment removes the comment and the whitespace before it, keeping the code and the line
   ending. A block comment or docstring removes its span; a line left empty by that removal is
@@ -319,13 +318,13 @@ in `comment-checker` and `test-checker`:
 
 The ladder and the default are the same in both binaries. Because `unnecessary-comment` - the
 residual prose this hook normally targets - is a low-tier reason, `--strip` at the default
-`balanced` keeps it awaiting an explicit `aggressive`. A tree that wants the old
-remove-everything behaviour states `--strip-policy aggressive` (or sets it in the tuple options).
+`balanced` keeps it awaiting a matching `remove` entry and an explicit `aggressive`. A tree that
+approves removing low-tier prose states `--strip-policy aggressive` (or sets it in the tuple
+options) alongside the `remove` entry.
 
-When a `remove` array is present, an approval still gates every removal: the policy narrows what
-an entry may remove, it never replaces the entry. With no `remove` key (or no config) the policy
-alone decides; callers that must require an approval, such as the OpenCode guard plugin, check the
-config before passing `--strip`.
+Removal always requires a matching `remove` entry: the policy only narrows what an approved entry
+may remove, it never replaces the entry. Without a matching `remove` entry the policy alone removes
+nothing.
 
 `--propose` prints the count and the policy that would apply without writing, so the review happens
 before the run.
