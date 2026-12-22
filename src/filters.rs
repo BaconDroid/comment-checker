@@ -277,9 +277,6 @@ const DOC_MARKUP: &[&str] = &[
     "@details",
 ];
 
-const CONTRACT_LEAD_EXCLUDED: &[&str] = &["@see", "@author"];
-const CONTRACT_LEAD_EXTRAS: &[&str] = &["@note", "@warning"];
-
 const TODO_PREFIXES: &[&str] = &["todo", "fixme"];
 
 const CODE_KEYWORDS: &[&str] = &[
@@ -323,15 +320,6 @@ fn any_starts_after_strip(text: &str, list: &[&str]) -> bool {
     any_starts(stripped, list)
 }
 
-/// True when the first content of the comment (after stripping the marker) is a contract tag.
-fn leads_with_contract_markup(text: &str) -> bool {
-    let stripped = stripped_after_marker(text);
-    if any_starts(stripped, CONTRACT_LEAD_EXCLUDED) {
-        return false;
-    }
-    any_starts(stripped, DOC_MARKUP) || any_starts(stripped, CONTRACT_LEAD_EXTRAS)
-}
-
 /// True when the text is shaped like an assignment: a bare identifier path, then a single `=`
 /// (spaced or compact), then a value. A comparison or compound operator (`==`, `!=`, `<=`, `+=`,
 /// `:=`, …) is not an assignment, and prose is rejected by the path-shaped left side.
@@ -373,32 +361,22 @@ fn looks_like_assignment(text: &str) -> bool {
     !lhs.is_empty() && starts_path && lhs.chars().all(path_char)
 }
 
-fn normalized(comment: &CommentInfo) -> String {
-    comment.text.trim().to_lowercase()
-}
-
 fn is_license(comment: &CommentInfo) -> bool {
-    any_contains(&normalized(comment), LICENSE_MARKERS)
+    any_contains(&comment.normalized_text(), LICENSE_MARKERS)
 }
 
 fn is_generated_file(comment: &CommentInfo) -> bool {
-    any_contains(&normalized(comment), GENERATED_MARKERS)
+    any_contains(&comment.normalized_text(), GENERATED_MARKERS)
 }
 
 fn is_attribution(comment: &CommentInfo) -> bool {
-    let text = normalized(comment);
+    let text = comment.normalized_text();
     any_contains(&text, ATTRIBUTION_MARKERS) || any_starts_after_strip(&text, ATTRIBUTION_PREFIXES)
 }
 
-/// Public-API documentation. Without structural context (added in a later phase) only a docstring
-/// is promoted by markup alone; a line or block comment that merely leads with a contract tag is not.
 fn is_public_api_doc(comment: &CommentInfo) -> bool {
-    let text = normalized(comment);
-    let markup = match comment.comment_type {
-        CommentType::Docstring => any_contains(&text, DOC_MARKUP),
-        CommentType::Line | CommentType::Block => leads_with_contract_markup(&text),
-    };
-    markup && comment.comment_type == CommentType::Docstring
+    comment.comment_type == CommentType::Docstring
+        && any_contains(&comment.normalized_text(), DOC_MARKUP)
 }
 
 /// A line that reads as commented-out code: an assignment, an arrow/brace construct, or a statement
@@ -412,12 +390,12 @@ fn is_code_shaped(stripped: &str) -> bool {
 }
 
 fn is_commented_out_code(comment: &CommentInfo) -> bool {
-    let text = normalized(comment);
+    let text = comment.normalized_text();
     is_code_shaped(stripped_after_marker(&text))
 }
 
 fn is_vacuous_todo(comment: &CommentInfo) -> bool {
-    let text = normalized(comment);
+    let text = comment.normalized_text();
     any_starts(stripped_after_marker(&text), TODO_PREFIXES)
 }
 

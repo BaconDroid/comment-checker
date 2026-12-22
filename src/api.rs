@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -314,6 +315,25 @@ impl FragmentCheck {
     }
 }
 
+fn retain_introduced(
+    mut checked: FragmentCheck,
+    comments: Vec<CommentInfo>,
+    marker_reasons: &[Option<&'static str>],
+    introduced_lines: Option<&HashSet<usize>>,
+) -> FragmentCheck {
+    for (index, comment) in comments.into_iter().enumerate() {
+        let introduced = introduced_lines
+            .is_none_or(|lines| lines.contains(&comment.line_number.saturating_sub(1)));
+        if introduced {
+            checked.comments.push(comment);
+            checked
+                .marker_reasons
+                .push(marker_reasons.get(index).copied().flatten());
+        }
+    }
+    checked
+}
+
 fn check_write_fragment(
     content: &str,
     file_path: &str,
@@ -323,22 +343,16 @@ fn check_write_fragment(
     let comments = CommentDetector::detect_checked(content, file_path, include_docstrings)?;
     let analysis = analyze_suppression(content, &comments, None);
     let base = baseline.map(|base| engine::added_lines(base, content));
-    let mut checked = FragmentCheck {
+    let checked = FragmentCheck {
         suppressed: analysis.suppressed,
         ..FragmentCheck::default()
     };
-    for (index, comment) in comments.into_iter().enumerate() {
-        let introduced = base
-            .as_ref()
-            .is_none_or(|lines| lines.contains(&comment.line_number.saturating_sub(1)));
-        if introduced {
-            checked.comments.push(comment);
-            checked
-                .marker_reasons
-                .push(analysis.marker_reasons.get(index).copied().flatten());
-        }
-    }
-    Ok(checked)
+    Ok(retain_introduced(
+        checked,
+        comments,
+        &analysis.marker_reasons,
+        base.as_ref(),
+    ))
 }
 
 fn check_edit_fragment(
@@ -351,22 +365,16 @@ fn check_edit_fragment(
     // An empty base text is a whole-file write, where no line counts as added.
     let added = (!old_string.is_empty()).then(|| engine::added_lines(old_string, new_string));
     let analysis = analyze_suppression(new_string, &comments, added.as_ref());
-    let mut checked = FragmentCheck {
+    let checked = FragmentCheck {
         suppressed: analysis.suppressed,
         ..FragmentCheck::default()
     };
-    for (index, comment) in comments.into_iter().enumerate() {
-        let introduced = added
-            .as_ref()
-            .is_none_or(|lines| lines.contains(&comment.line_number.saturating_sub(1)));
-        if introduced {
-            checked.comments.push(comment);
-            checked
-                .marker_reasons
-                .push(analysis.marker_reasons.get(index).copied().flatten());
-        }
-    }
-    Ok(checked)
+    Ok(retain_introduced(
+        checked,
+        comments,
+        &analysis.marker_reasons,
+        added.as_ref(),
+    ))
 }
 
 fn detect_failure(error: DetectError) -> HookOutcome {
