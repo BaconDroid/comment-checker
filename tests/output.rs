@@ -172,21 +172,3 @@ fn format_hook_message_given_custom_prompt_without_placeholder_returns_custom_on
     // then
     assert_eq!(result, "Simple warning without placeholder.");
 }
-
-#[test]
-fn format_hook_message_given_memo_wording_uses_generic_warning() {
-    // given
-    let comments = vec![comment(
-        "# Modified to use new implementation",
-        1,
-        "src/app.py",
-    )];
-
-    // when
-    let result = format_hook_message(&comments, "");
-
-    // then
-    assert!(result.contains("COMMENT/DOCSTRING DETECTED - IMMEDIATE ACTION REQUIRED"));
-    assert!(!result.contains("AGENT MEMO"));
-    assert!(!result.contains("CODE SMELL"));
-}

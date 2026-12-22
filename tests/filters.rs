@@ -51,198 +51,75 @@ fn is_line_suppressed_given_an_unknown_class_or_empty_justification_returns_fals
 }
 
 #[test]
-fn bdd_filter_given_keyword_returns_true() {
+fn bdd_filter_matches_keywords_and_skips_regular_comments() {
     // given
     let filter = BddFilter;
-    let comment = line("# given");
+    let cases = [
+        (line("# given"), true),
+        (line("// when & then"), true),
+        (
+            CommentInfo::new("-- arrange", 1, "test.sql", CommentType::Line, false),
+            true,
+        ),
+        (line("// when&then"), true),
+        (line("# regular comment"), false),
+    ];
 
-    // when
-    let result = filter.should_skip(&comment);
-
-    // then
-    assert!(result);
+    // when / then
+    for (comment, expected) in cases {
+        assert_eq!(
+            filter.should_skip(&comment),
+            expected,
+            "text: {}",
+            comment.text
+        );
+    }
 }
 
 #[test]
-fn bdd_filter_given_when_then_keyword_returns_true() {
-    // given
-    let filter = BddFilter;
-    let comment = line("// when & then");
-
-    // when
-    let result = filter.should_skip(&comment);
-
-    // then
-    assert!(result);
-}
-
-#[test]
-fn bdd_filter_given_arrange_keyword_returns_true() {
-    // given
-    let filter = BddFilter;
-    let comment = CommentInfo::new("-- arrange", 1, "test.sql", CommentType::Line, false);
-
-    // when
-    let result = filter.should_skip(&comment);
-
-    // then
-    assert!(result);
-}
-
-#[test]
-fn bdd_filter_given_when_ampersand_then_returns_true() {
-    // given
-    let filter = BddFilter;
-    let comment = line("// when&then");
-
-    // when
-    let result = filter.should_skip(&comment);
-
-    // then
-    assert!(result);
-}
-
-#[test]
-fn bdd_filter_given_regular_comment_returns_false() {
-    // given
-    let filter = BddFilter;
-    let comment = line("# regular comment");
-
-    // when
-    let result = filter.should_skip(&comment);
-
-    // then
-    assert!(!result);
-}
-
-#[test]
-fn directive_filter_given_noqa_returns_true() {
+fn directive_filter_matches_directives_and_skips_regular_comments() {
     // given
     let filter = DirectiveFilter;
-    let comment = line("# noqa: F401");
+    let cases = [
+        (line("# noqa: F401"), true),
+        (line("// @ts-ignore"), true),
+        (line("# pyright: ignore"), true),
+        (line("// eslint-disable-next-line"), true),
+        (line("# type: ignore"), true),
+        (line("# regular comment"), false),
+    ];
 
-    // when
-    let result = filter.should_skip(&comment);
-
-    // then
-    assert!(result);
+    // when / then
+    for (comment, expected) in cases {
+        assert_eq!(
+            filter.should_skip(&comment),
+            expected,
+            "text: {}",
+            comment.text
+        );
+    }
 }
 
 #[test]
-fn directive_filter_given_ts_ignore_returns_true() {
-    // given
-    let filter = DirectiveFilter;
-    let comment = line("// @ts-ignore");
-
-    // when
-    let result = filter.should_skip(&comment);
-
-    // then
-    assert!(result);
-}
-
-#[test]
-fn directive_filter_given_pyright_returns_true() {
-    // given
-    let filter = DirectiveFilter;
-    let comment = line("# pyright: ignore");
-
-    // when
-    let result = filter.should_skip(&comment);
-
-    // then
-    assert!(result);
-}
-
-#[test]
-fn directive_filter_given_eslint_disable_returns_true() {
-    // given
-    let filter = DirectiveFilter;
-    let comment = line("// eslint-disable-next-line");
-
-    // when
-    let result = filter.should_skip(&comment);
-
-    // then
-    assert!(result);
-}
-
-#[test]
-fn directive_filter_given_type_ignore_returns_true() {
-    // given
-    let filter = DirectiveFilter;
-    let comment = line("# type: ignore");
-
-    // when
-    let result = filter.should_skip(&comment);
-
-    // then
-    assert!(result);
-}
-
-#[test]
-fn directive_filter_given_regular_comment_returns_false() {
-    // given
-    let filter = DirectiveFilter;
-    let comment = line("# regular comment");
-
-    // when
-    let result = filter.should_skip(&comment);
-
-    // then
-    assert!(!result);
-}
-
-#[test]
-fn shebang_filter_given_shebang_returns_true() {
+fn shebang_filter_matches_shebangs_and_skips_regular_comments() {
     // given
     let filter = ShebangFilter;
-    let comment = line("#!/usr/bin/env python");
+    let cases = [
+        (line("#!/usr/bin/env python"), true),
+        (line("#! /usr/bin/env python"), true),
+        (line("#!/bin/bash"), true),
+        (line("# regular comment"), false),
+    ];
 
-    // when
-    let result = filter.should_skip(&comment);
-
-    // then
-    assert!(result);
-}
-
-#[test]
-fn shebang_filter_given_shebang_with_space_returns_true() {
-    // given
-    let filter = ShebangFilter;
-    let comment = line("#! /usr/bin/env python");
-
-    // when
-    let result = filter.should_skip(&comment);
-
-    // then
-    assert!(result);
-}
-
-#[test]
-fn shebang_filter_given_bash_shebang_returns_true() {
-    // given
-    let filter = ShebangFilter;
-    let comment = line("#!/bin/bash");
-
-    // when
-    let result = filter.should_skip(&comment);
-
-    // then
-    assert!(result);
-}
-
-#[test]
-fn shebang_filter_given_regular_comment_returns_false() {
-    // given
-    let filter = ShebangFilter;
-    let comment = line("# regular comment");
-
-    // when
-    let result = filter.should_skip(&comment);
-
-    // then
-    assert!(!result);
+    // when / then
+    for (comment, expected) in cases {
+        assert_eq!(
+            filter.should_skip(&comment),
+            expected,
+            "text: {}",
+            comment.text
+        );
+    }
 }
 
 #[test]

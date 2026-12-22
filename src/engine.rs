@@ -1,19 +1,11 @@
 //! Domain-agnostic engine primitives. This module is byte-identical in `comment-checker` and
 //! `test-checker` (enforced by `parity/check.py`); the domain layer builds on top of it.
 
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::hash::Hash;
-use std::ops::ControlFlow;
-use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Deserializer, Serialize};
-use tree_sitter::{
-    Language, ParseOptions, ParseState, Parser, Query, QueryCursor, StreamingIterator, Tree,
-};
-
-/// Per-process parse budget: pathological input is aborted instead of hanging the hook.
-pub const PARSE_TIME_BUDGET: Duration = Duration::from_millis(50);
+use tree_sitter::{Query, QueryCursor, StreamingIterator, Tree};
 
 /// BDD keywords allow-listed by both filter catalogs.
 pub const BDD_KEYWORDS: &[&str] = &[
@@ -58,49 +50,6 @@ pub(crate) fn comment_query(name: &str) -> &'static str {
         "zig" => "(line_comment) @comment",
         _ => "(comment) @comment",
     }
-}
-
-thread_local! {
-    static PARSERS: RefCell<HashMap<String, Parser>> = RefCell::new(HashMap::new());
-}
-
-/// Parse `source` with a per-thread `Parser` cached by language name.
-pub fn parse_cached(name: &str, language: &Language, source: &[u8]) -> Option<Tree> {
-    PARSERS.with(|parsers| {
-        let mut parsers = parsers.borrow_mut();
-        if let Some(parser) = parsers.get_mut(name) {
-            parse_with_budget(parser, source)
-        } else {
-            let mut parser = Parser::new();
-            if parser.set_language(language).is_err() {
-                return None;
-            }
-            let tree = parse_with_budget(&mut parser, source);
-            parsers.insert(name.to_owned(), parser);
-            tree
-        }
-    })
-}
-
-fn parse_with_budget(parser: &mut Parser, source: &[u8]) -> Option<Tree> {
-    let start = Instant::now();
-    let mut progress = |_state: &ParseState| {
-        if start.elapsed() > PARSE_TIME_BUDGET {
-            ControlFlow::Break(())
-        } else {
-            ControlFlow::Continue(())
-        }
-    };
-    let options = ParseOptions::new().progress_callback(&mut progress);
-    let len = source.len();
-    let mut read = |offset: usize, _: tree_sitter::Point| {
-        if offset < len {
-            &source[offset..]
-        } else {
-            Default::default()
-        }
-    };
-    parser.parse_with_options(&mut read, None, Some(options))
 }
 
 /// Null-tolerant `serde` fallback: a missing or `null` field becomes `Default`.
@@ -323,16 +272,6 @@ pub fn added_lines(old_content: &str, new_content: &str) -> HashSet<usize> {
         }
     }
     (0..rows).filter(|&index| !matched[index]).collect()
-}
-
-/// Whether a line carries the given suppression marker.
-pub fn is_line_suppressed(text: &str, marker: &str) -> bool {
-    text.to_lowercase().contains(marker)
-}
-
-/// Whether any line in `content` carries the given suppression marker.
-pub fn is_file_suppressed(content: &str, marker: &str) -> bool {
-    content.lines().any(|line| is_line_suppressed(line, marker))
 }
 
 /// Keep the first item for each key.
