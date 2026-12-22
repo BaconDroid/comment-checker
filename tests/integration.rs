@@ -263,13 +263,13 @@ fn write_control_flow_narration_is_named() {
 
 #[test]
 fn write_narration_with_a_keyword_reports_the_cited_reason() {
-    // given: a loop narration whose "because" would otherwise trigger the prose-keyword acquit
+    // given: a loop narration that also carries prose wording
     let input = r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# loop over the items because we need a sum\nfor item in items:\n    pass\n"}}"##;
 
     // when
     let result = check_hook_input(input, "");
 
-    // then: the proven narration outranks the keyword
+    // then
     assert_eq!(result.exit_code, 2);
     assert!(
         result.message.contains("reason=\"narrates-control-flow\""),
@@ -298,27 +298,37 @@ fn write_restatement_with_a_keyword_reports_the_cited_reason() {
 }
 
 #[test]
-fn write_genuine_rationale_with_a_keyword_is_spared() {
-    // given: the exact shape the conservative keyword fallback protects
+fn write_rationale_prose_is_reported_not_acquitted_by_wording() {
+    // given: rationale wording that no structural class covers
     let input = r##"{"tool_name":"Write","tool_input":{"file_path":"a.py","content":"# Security: constant-time compare to avoid timing side channel\nconstant_time_eq(a, b)\n"}}"##;
 
     // when
     let result = check_hook_input(input, "");
 
-    // then
-    assert_eq!(result.exit_code, 0, "message: {}", result.message);
+    // then: the residual prose reason is reported
+    assert_eq!(result.exit_code, 2, "message: {}", result.message);
+    assert!(
+        result.message.contains("reason=\"unnecessary-comment\""),
+        "message: {}",
+        result.message
+    );
 }
 
 #[test]
-fn edit_fragment_with_a_keyword_is_spared() {
-    // given: an Edit has no trustworthy neighbours, so the keyword fallback still applies
+fn edit_fragment_rationale_prose_is_reported() {
+    // given: an Edit whose added prose carries rationale wording
     let input = r##"{"tool_name":"Edit","tool_input":{"file_path":"a.py","old_string":"x = 1\n","new_string":"# loop over the items because we need a sum\nfor item in items:\n    pass\n"}}"##;
 
     // when
     let result = check_hook_input(input, "");
 
     // then
-    assert_eq!(result.exit_code, 0, "message: {}", result.message);
+    assert_eq!(result.exit_code, 2, "message: {}", result.message);
+    assert!(
+        result.message.contains("reason=\"unnecessary-comment\""),
+        "message: {}",
+        result.message
+    );
 }
 
 #[test]

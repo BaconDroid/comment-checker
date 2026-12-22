@@ -5,24 +5,12 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn run_checker(input: &str, args: &[&str]) -> std::io::Result<std::process::Output> {
-    run_checker_with_keyword_acquit(input, args, None)
-}
-
-fn run_checker_with_keyword_acquit(
-    input: &str,
-    args: &[&str],
-    keyword_acquit: Option<&str>,
-) -> std::io::Result<std::process::Output> {
     let mut command = Command::new(env!("CARGO_BIN_EXE_comment-checker"));
     command
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    match keyword_acquit {
-        Some(value) => command.env("COMMENT_CHECKER_KEYWORD_ACQUIT", value),
-        None => command.env_remove("COMMENT_CHECKER_KEYWORD_ACQUIT"),
-    };
     let mut child = command.spawn()?;
     let Some(stdin) = child.stdin.as_mut() else {
         return Err(std::io::Error::other("checker stdin unavailable"));
@@ -112,14 +100,14 @@ fn cli_given_min_confidence_high_filters_prose_and_exits_zero() -> std::io::Resu
 }
 
 #[test]
-fn cli_keyword_acquit_never_reports_rationale_comment() -> std::io::Result<()> {
-    // given: a rationale comment the default fallback spares
+fn cli_given_rationale_prose_reports_unnecessary_comment() -> std::io::Result<()> {
+    // given: rationale wording that no structural class covers
     let input = r##"{"tool_name":"Write","tool_input":{"file_path":"test.py","content":"# because the retry budget is finite\nx = 1\n"}}"##;
 
     // when
-    let output = run_checker_with_keyword_acquit(input, &[], Some("never"))?;
+    let output = run_checker(input, &[])?;
 
-    // then: strict mode reports its text-level reason instead of acquitting the prose
+    // then
     assert_eq!(output.status.code(), Some(2));
     assert!(
         String::from_utf8_lossy(&output.stderr).contains("reason=\"unnecessary-comment\""),
@@ -130,7 +118,7 @@ fn cli_keyword_acquit_never_reports_rationale_comment() -> std::io::Result<()> {
 }
 
 #[test]
-fn cli_keyword_acquit_never_keeps_structural_justifications() -> std::io::Result<()> {
+fn cli_given_structural_justifications_exits_zero() -> std::io::Result<()> {
     // given: one comment per structural justification
     let cases = [
         "# SPDX-License-Identifier: MIT\nx = 1\n",
@@ -146,39 +134,9 @@ fn cli_keyword_acquit_never_keeps_structural_justifications() -> std::io::Result
             "tool_input": {"file_path": "test.py", "content": content},
         })
         .to_string();
-        let output = run_checker_with_keyword_acquit(&input, &[], Some("never"))?;
+        let output = run_checker(&input, &[])?;
         assert!(output.status.success(), "content: {content}");
     }
-    Ok(())
-}
-
-#[test]
-fn cli_keyword_acquit_invalid_value_falls_back_to_proven_only() -> std::io::Result<()> {
-    // given: an unrecognized value must not make the allow-list stricter
-    let input = r##"{"tool_name":"Write","tool_input":{"file_path":"test.py","content":"# because the retry budget is finite\nx = 1\n"}}"##;
-
-    // when
-    let output = run_checker_with_keyword_acquit(input, &[], Some("strict"))?;
-
-    // then
-    assert!(output.status.success());
-    Ok(())
-}
-
-#[test]
-fn cli_keyword_acquit_is_read_per_invocation() -> std::io::Result<()> {
-    // given: the same payload, checked by separate processes with different modes
-    let input = r##"{"tool_name":"Write","tool_input":{"file_path":"test.py","content":"# because the retry budget is finite\nx = 1\n"}}"##;
-
-    // when
-    let strict = run_checker_with_keyword_acquit(input, &[], Some("never"))?;
-    let proven_only = run_checker_with_keyword_acquit(input, &[], Some("proven-only"))?;
-    let missing = run_checker_with_keyword_acquit(input, &[], None)?;
-
-    // then: no invocation inherits another's mode
-    assert_eq!(strict.status.code(), Some(2));
-    assert!(proven_only.status.success());
-    assert!(missing.status.success());
     Ok(())
 }
 

@@ -13,7 +13,9 @@ memory. So the target is "lean", not "empty".
 - **Narration** (comment): restates or describes the code, or tracks the agent's own work.
   Flagged.
 - **Intent** (comment): a constraint, workaround, license, public API doc or non-obvious
-  reason the code cannot show. Spared.
+  reason the code cannot show. Kept only in a structural form the checker spares (license,
+  generated notice, public-API markup, attribution); bare prose rationale is reported as
+  `unnecessary-comment`.
 - **Scaffolding** (test): left over from the agent's own debugging or exploration (probes,
   duplicates, tautologies, hollow tests, source greps, mocks of the unit under test).
   Superfluous.

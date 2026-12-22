@@ -363,9 +363,9 @@ fn apply_filters_spares_justifications_and_flags_proven_smells() {
         (
             "# why: the retry must not spin forever",
             CommentType::Line,
-            None,
+            Some("unnecessary-comment"),
         ),
-        // a keyword is only a fallback: the comment's own body is proof and outranks it
+        // a proven smell keeps its own reason next to prose wording
         (
             "# x = 1; # why",
             CommentType::Line,
@@ -381,7 +381,6 @@ fn apply_filters_spares_justifications_and_flags_proven_smells() {
             CommentType::Line,
             Some("agent-memo"),
         ),
-        // structural justifications stay unconditional even next to a keyword
         (
             "// Copyright 2024 Acme because the notice is required",
             CommentType::Line,
@@ -398,14 +397,12 @@ fn apply_filters_spares_justifications_and_flags_proven_smells() {
             None,
         ),
         ("// ref: https://example.com/spec", CommentType::Line, None),
-        // conservative: no adjacent code proves this a restatement, so the keyword still spares it
         (
             "# because the counter increments on retry",
             CommentType::Line,
-            None,
+            Some("unnecessary-comment"),
         ),
-        // past-facing wording narrates history; it is a text-level reason, so it also outranks a
-        // keyword
+        // past-facing wording narrates history
         (
             "// Preserve the existing behavior because callers depend on it",
             CommentType::Line,
@@ -447,7 +444,7 @@ fn apply_filters_spares_justifications_and_flags_proven_smells() {
         (
             "// Security: constant-time compare",
             CommentType::Line,
-            None,
+            Some("unnecessary-comment"),
         ),
         (
             "# regular comment",
@@ -459,7 +456,6 @@ fn apply_filters_spares_justifications_and_flags_proven_smells() {
             CommentType::Line,
             Some("agent-memo"),
         ),
-        // cc's own AgentMemoFilter owns "note:", so the sf intent marker must not acquit it
         (
             "# Note: this is important",
             CommentType::Line,

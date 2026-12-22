@@ -114,8 +114,8 @@ where
 
 /// Parsed hook options shared by both repos.
 ///
-/// `min_confidence` is only meaningful for a repo whose findings carry a confidence (currently
-/// test-checker); others ignore it. `strip` runs the repo's removal pass over the target file (see the README):
+/// `min_confidence` sets the severity floor a repo's findings must clear (each repo maps its own
+/// reasons to tiers). `strip` runs the repo's removal pass over the target file (see the README):
 /// findings are reported as usual, and the flagged items the pass owns are stripped from the
 /// file.
 #[derive(Clone, Debug, Default)]
