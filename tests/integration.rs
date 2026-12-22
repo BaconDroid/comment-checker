@@ -53,7 +53,7 @@ fn full_pipeline_given_regular_comment_returns_formatted_message() {
 fn full_pipeline_given_docstring_keeps_as_code_smell() {
     // given
     let detector = CommentDetector::new();
-    let code = "\"\"\"This is a docstring\"\"\"\ndef hello():\n    pass";
+    let code = "def _private():\n    \"\"\"This is a docstring\"\"\"\n    pass";
 
     // when
     let comments = detector.detect(code, "test.py", true);

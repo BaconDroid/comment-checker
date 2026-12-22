@@ -101,6 +101,8 @@ pub struct CommentInfo {
     // it to edit the exact node. None when the span is relative to injected text, not the host.
     #[serde(skip)]
     pub(crate) byte_span: Option<(usize, usize)>,
+    #[serde(skip)]
+    pub(crate) is_public_api_doc: bool,
 }
 
 impl CommentInfo {
@@ -120,12 +122,19 @@ impl CommentInfo {
             is_docstring,
             metadata: BTreeMap::new(),
             byte_span: None,
+            is_public_api_doc: false,
         }
     }
 
     #[must_use]
     pub fn normalized_text(&self) -> String {
         self.text.trim().to_lowercase()
+    }
+
+    /// Last 1-based line the comment occupies, counting lines inside a grouped block.
+    #[must_use]
+    pub(crate) fn last_line_number(&self) -> usize {
+        self.line_number + self.text.lines().count().saturating_sub(1)
     }
 }
 

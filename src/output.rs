@@ -57,6 +57,7 @@ pub(crate) fn format_config_edit_message(file_path: &str) -> String {
         is_docstring: false,
         metadata: BTreeMap::from([("reason".to_owned(), "config-edited".to_owned())]),
         byte_span: None,
+        is_public_api_doc: false,
     };
     let mut output =
         String::from("CHECKER CONFIGURATION EDIT DETECTED - IMMEDIATE ACTION REQUIRED\n\n");

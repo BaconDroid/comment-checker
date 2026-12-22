@@ -330,8 +330,11 @@ fn retain_introduced(
     introduced_lines: Option<&HashSet<usize>>,
 ) -> FragmentCheck {
     for (index, comment) in comments.into_iter().enumerate() {
-        let introduced = introduced_lines
-            .is_none_or(|lines| lines.contains(&comment.line_number.saturating_sub(1)));
+        let introduced = introduced_lines.is_none_or(|lines| {
+            let first = comment.line_number.saturating_sub(1);
+            let last = comment.last_line_number().saturating_sub(1);
+            (first..=last).any(|line| lines.contains(&line))
+        });
         if introduced {
             checked.comments.push(comment);
             checked

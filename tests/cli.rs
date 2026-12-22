@@ -289,6 +289,28 @@ fn cli_given_strip_removes_a_whole_file_comment() -> std::io::Result<()> {
 }
 
 #[test]
+fn cli_given_strip_removes_a_consecutive_line_comment_block() -> std::io::Result<()> {
+    // given: two consecutive comment lines reported as one block
+    let dir = TempDir::new("line-block")?;
+    let file = dir.path().join("a.py");
+    std::fs::write(&file, "# first line\n# second line\nprint(1)\n")?;
+    approve_removals(dir.path(), "a.py", &["unnecessary-comment"])?;
+
+    // when
+    let output = run_aggressive_strip("a.py", dir.path())?;
+
+    // then: the whole block is removed
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("strip: removed 1 flagged comment(s)"),
+        "stderr: {stderr}"
+    );
+    assert_eq!(std::fs::read_to_string(&file)?, "print(1)\n");
+    Ok(())
+}
+
+#[test]
 fn cli_given_strip_keeps_trailing_code_and_line_ending() -> std::io::Result<()> {
     // given
     let dir = TempDir::new("trailing")?;
@@ -344,7 +366,7 @@ fn cli_given_strip_removes_a_flagged_docstring() -> std::io::Result<()> {
     // given
     let dir = TempDir::new("docstring")?;
     let file = dir.path().join("d.py");
-    std::fs::write(&file, "def f():\n    \"\"\"docstring\"\"\"\n    pass\n")?;
+    std::fs::write(&file, "def _f():\n    \"\"\"docstring\"\"\"\n    pass\n")?;
     approve_removals(dir.path(), "d.py", &["unnecessary-comment"])?;
 
     // when
@@ -352,7 +374,7 @@ fn cli_given_strip_removes_a_flagged_docstring() -> std::io::Result<()> {
 
     // then
     assert_eq!(output.status.code(), Some(2));
-    assert_eq!(std::fs::read_to_string(&file)?, "def f():\n    pass\n");
+    assert_eq!(std::fs::read_to_string(&file)?, "def _f():\n    pass\n");
     Ok(())
 }
 
