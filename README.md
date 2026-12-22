@@ -237,7 +237,7 @@ seen.
 | `--strip-policy <level>` | `conservative` (high severity only), `balanced` (default: high and medium), or `aggressive` (every tier) |
 | `--propose` | report what `--strip` would remove and write nothing |
 | `--version` | print `comment-checker <version>` to stdout and exit `0` |
-| `--min-confidence <level>` | `low` (default) keeps every tier, `medium` drops the low tier, `high` keeps only the proven smells; unknown values keep everything |
+| `--min-confidence <level>` | `low` (default) keeps every tier, `medium` drops the low tier, `high` keeps only the proven smells; unknown values keep everything. `COMMENT_CHECKER_MIN_CONFIDENCE` supplies the level when the flag is absent; the flag wins |
 
 unknown arguments are ignored. On a hook run the message goes to stderr and stdout stays empty;
 `--version` is the exception.

@@ -111,6 +111,27 @@ fn cli_given_min_confidence_high_filters_prose_and_exits_zero() -> std::io::Resu
 }
 
 #[test]
+fn cli_given_min_confidence_env_filters_only_when_the_flag_is_absent() -> std::io::Result<()> {
+    let input = r##"{"tool_name":"Write","tool_input":{"file_path":"test.py","content":"# comment\nprint(1)"}}"##;
+    let run = |args: &[&str]| -> std::io::Result<std::process::Output> {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_comment-checker"))
+            .args(args)
+            .env("COMMENT_CHECKER_MIN_CONFIDENCE", "high")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let stdin = child.stdin.as_mut().expect("checker stdin available");
+        stdin.write_all(input.as_bytes())?;
+        child.wait_with_output()
+    };
+
+    assert!(run(&[])?.status.success());
+    assert_eq!(run(&["--min-confidence", "low"])?.status.code(), Some(2));
+    Ok(())
+}
+
+#[test]
 fn cli_given_rationale_prose_reports_unnecessary_comment() -> std::io::Result<()> {
     // given: rationale wording that no structural class covers
     let input = r##"{"tool_name":"Write","tool_input":{"file_path":"test.py","content":"# because the retry budget is finite\nx = 1\n"}}"##;

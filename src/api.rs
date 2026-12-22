@@ -171,12 +171,16 @@ pub fn check_hook_input_from_reader<R: std::io::Read>(
     serde_json::from_reader::<R, HookInput>(reader).map_or_else(
         |_| skip("Invalid input format"),
         |hook_input| {
+            let env_min_confidence = std::env::var("COMMENT_CHECKER_MIN_CONFIDENCE")
+                .ok()
+                .filter(|value| !value.trim().is_empty());
+            let min_confidence = options.min_confidence.clone().or(env_min_confidence);
             if options.strip {
                 evaluate_strip(
                     &hook_input,
                     &options.prompt,
                     true,
-                    options.min_confidence.as_deref(),
+                    min_confidence.as_deref(),
                     parse_strip_policy(options.strip_policy.as_deref()),
                     options.propose,
                 )
@@ -185,7 +189,7 @@ pub fn check_hook_input_from_reader<R: std::io::Read>(
                     &hook_input,
                     &options.prompt,
                     true,
-                    options.min_confidence.as_deref(),
+                    min_confidence.as_deref(),
                 )
                 .into_result()
             }
