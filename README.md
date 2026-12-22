@@ -207,20 +207,20 @@ difference between fail-open and a silent pass), and [`NOTICE`](NOTICE) for upst
 
 ## languages
 
-the binary compiles 35 grammars (`.cargo/config.toml`, `TSLP_LANGUAGES`): bash, c, cpp, csharp, css,
+the binary compiles 36 grammars (`.cargo/config.toml`, `TSLP_LANGUAGES`): bash, c, cpp, csharp, css,
 cue, dart, dockerfile, elixir, elm, go, groovy, haskell, hcl, html, java, javascript, kotlin, lua,
-ocaml, php, proto, python, r, ruby, rust, scala, sql, svelte, swift, toml, tsx, typescript, yaml,
+nix, ocaml, php, proto, python, r, ruby, rust, scala, sql, svelte, swift, toml, tsx, typescript, yaml,
 zig.
 
 an unknown extension is skipped with `Skipping: Non-code file` and exits `0`. The same skip applies
-when the pack maps an extension to a language outside the 35 above - for example `.md`, `.json`,
+when the pack maps an extension to a language outside the 36 above - for example `.md`, `.json`,
 `.ini`, or `Makefile` - because this binary has no grammar to parse it. A shipped code language
 whose grammar fails to load (a corrupt install) still reports `did not run` and exits `1`.
 
 docstrings are detected for Python (`"""`/`'''` at line start), `///` rustdoc blocks in Rust, and
-`/** ... */` blocks in JavaScript, TypeScript, TSX, and Java. Other languages report their comments
-only. A Python docstring spans through its closing delimiter, so later `Args:`/`@param` markup is
-seen.
+`/** ... */` blocks in JavaScript, TypeScript, TSX, and Java. Other languages, including Nix,
+report their comments only. A Python docstring spans through its closing delimiter, so later
+`Args:`/`@param` markup is seen.
 
 consecutive line comments with the same marker (`//`, `#`, `--`, or `///`) on adjacent lines are
 one comment block: one `<comment>` at the first line, counted once for `comment-volume` and the

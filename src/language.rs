@@ -99,6 +99,7 @@ mod tests {
             "main.cs",
             "main.php",
             "main.lua",
+            "default.nix",
             "main.sql",
             "index.html",
             "style.css",

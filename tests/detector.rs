@@ -3,7 +3,7 @@ use comment_checker::filters::apply_filters;
 use comment_checker::language::language_for_path;
 use comment_checker::models::CommentType;
 
-const SMOKE_CASES: [(&str, &str, &str, CommentType); 35] = [
+const SMOKE_CASES: [(&str, &str, &str, CommentType); 36] = [
     (
         "main.py",
         "# Python comment\nx = 1",
@@ -116,6 +116,12 @@ const SMOKE_CASES: [(&str, &str, &str, CommentType); 35] = [
         "main.lua",
         "-- Lua comment\nlocal x = 1",
         "Lua comment",
+        CommentType::Line,
+    ),
+    (
+        "default.nix",
+        "# Nix comment\n{ lib }: lib.mkIf true { }\n",
+        "Nix comment",
         CommentType::Line,
     ),
     (
@@ -516,7 +522,7 @@ fn detect_given_comment_inside_html_script_element_is_detected() {
     );
 }
 
-const CLEAN_CASES: [(&str, &str); 35] = [
+const CLEAN_CASES: [(&str, &str); 36] = [
     ("main.py", "x = 1\n"),
     ("main.go", "package main\n"),
     ("main.ts", "const x: number = 1;\n"),
@@ -532,6 +538,7 @@ const CLEAN_CASES: [(&str, &str); 35] = [
     ("main.swift", "let x = 1\n"),
     ("main.cs", "class X {}\n"),
     ("main.lua", "local x = 1\n"),
+    ("default.nix", "{ lib }: lib.id 1\n"),
     ("main.php", "<?php\n$x = 1;\n"),
     ("main.ex", "defmodule X do\nend\n"),
     ("main.ml", "let x = 1\n"),
