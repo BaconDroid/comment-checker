@@ -203,7 +203,7 @@ difference between fail-open and a silent pass), and [`NOTICE`](NOTICE) for upst
 
 ### Opt-in HEAD baseline
 
-`COMMENT_CHECKER_WRITE_BASELINE=1` makes a whole-file `Write` report only comments on lines that differ from the file at `HEAD`. It needs the payload `cwd` to resolve `HEAD:<path>` through git; anything that fails (no flag value of exactly `1`, no repository, no blob) falls back to the current whole-file report, so the pass is never silent. `Edit`/`MultiEdit` and `--strip` are unaffected. `COMMENT_CHECKER_METRICS=1` prints per-reason filter counters to stderr instead of the hook message.
+`COMMENT_CHECKER_WRITE_BASELINE=1` makes a whole-file `Write` report only comments on lines that differ from the file at `HEAD`. It needs the payload `cwd` to resolve `HEAD:<path>` through git; anything that fails (no flag value of exactly `1`, no repository, no blob) falls back to the current whole-file report, so the pass is never silent. `Edit`/`MultiEdit` and `--strip` are unaffected. `COMMENT_CHECKER_METRICS=1` prints per-reason filter counters to stderr alongside the hook message.
 
 ## languages
 
