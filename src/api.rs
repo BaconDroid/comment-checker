@@ -171,12 +171,16 @@ pub fn check_hook_input_from_reader<R: std::io::Read>(
     serde_json::from_reader::<R, HookInput>(reader).map_or_else(
         |_| skip("Invalid input format"),
         |hook_input| {
+            let env_min_confidence = std::env::var("COMMENT_CHECKER_MIN_CONFIDENCE")
+                .ok()
+                .filter(|value| !value.trim().is_empty());
+            let min_confidence = options.min_confidence.clone().or(env_min_confidence);
             if options.strip {
                 evaluate_strip(
                     &hook_input,
                     &options.prompt,
                     true,
-                    options.min_confidence.as_deref(),
+                    min_confidence.as_deref(),
                     parse_strip_policy(options.strip_policy.as_deref()),
                     options.propose,
                 )
@@ -185,7 +189,7 @@ pub fn check_hook_input_from_reader<R: std::io::Read>(
                     &hook_input,
                     &options.prompt,
                     true,
-                    options.min_confidence.as_deref(),
+                    min_confidence.as_deref(),
                 )
                 .into_result()
             }
@@ -216,7 +220,7 @@ fn evaluate(
         return HookOutcome::Skipped("File too large".to_owned());
     }
 
-    let mut checked = match tool {
+    let checked = match tool {
         ToolKind::Edit if hook_input.tool_input.edits.is_empty() => {
             if hook_input.tool_input.new_string.is_empty() {
                 return HookOutcome::Skipped("No content to check".to_owned());
@@ -273,14 +277,6 @@ fn evaluate(
         return HookOutcome::Clean;
     }
 
-    // A whole-file Write gives trustworthy neighbours; an Edit/MultiEdit fragment does not.
-    if tool == ToolKind::Write {
-        crate::filters::contextualize(
-            &mut checked.comments,
-            get_content_to_check(hook_input),
-            true,
-        );
-    }
     let config = SuppressionConfig::load(Some(hook_input.cwd.as_str()));
     let mut metrics = FilterMetrics::default();
     let pre_gate = apply_filters_with_markers(
@@ -436,22 +432,21 @@ fn evaluate_strip(
             "not rewritten - the file is over the inspect limit",
         );
     }
-    let mut comments =
-        match CommentDetector::detect_checked(&content, file_path, include_docstrings) {
-            Ok(comments) => comments,
-            Err(DetectError::BudgetExceeded) => {
-                return strip_message(
-                    &HookOutcome::Skipped("Parse budget exceeded".to_owned()),
-                    "not rewritten - parse budget exceeded",
-                );
-            }
-            Err(DetectError::Internal(reason)) => {
-                return strip_message(
-                    &HookOutcome::Failed(reason),
-                    "not rewritten - the check did not run",
-                );
-            }
-        };
+    let comments = match CommentDetector::detect_checked(&content, file_path, include_docstrings) {
+        Ok(comments) => comments,
+        Err(DetectError::BudgetExceeded) => {
+            return strip_message(
+                &HookOutcome::Skipped("Parse budget exceeded".to_owned()),
+                "not rewritten - parse budget exceeded",
+            );
+        }
+        Err(DetectError::Internal(reason)) => {
+            return strip_message(
+                &HookOutcome::Failed(reason),
+                "not rewritten - the check did not run",
+            );
+        }
+    };
     let analysis = analyze_suppression(&content, &comments, None);
     if analysis.suppressed {
         return strip_message(
@@ -460,7 +455,6 @@ fn evaluate_strip(
         );
     }
 
-    crate::filters::contextualize(&mut comments, &content, true);
     let config = SuppressionConfig::load(Some(hook_input.cwd.as_str()));
     let filtered = apply_min_confidence(
         apply_filters_with_markers(

@@ -14,9 +14,8 @@ pub enum CommentType {
 
 /// How strongly a reported reason indicts the comment.
 ///
-/// The tier follows the reason class: proven content smells read high, adjacency-dependent
-/// contextual reasons read medium because their evidence needs a whole-file `Write`, and the
-/// residual prose reason reads low.
+/// The tier follows the reason class: proven content smells read high, the residual prose reason
+/// and synthetic summary reasons read low, and medium is reserved for reasons that need context.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Severity {
     High,

@@ -174,7 +174,7 @@ fn format_hook_message_given_custom_prompt_without_placeholder_returns_custom_on
 }
 
 #[test]
-fn format_hook_message_given_agent_memo_contains_memo_warning() {
+fn format_hook_message_given_memo_wording_uses_generic_warning() {
     // given
     let comments = vec![comment(
         "# Modified to use new implementation",
@@ -186,6 +186,7 @@ fn format_hook_message_given_agent_memo_contains_memo_warning() {
     let result = format_hook_message(&comments, "");
 
     // then
-    assert!(result.contains("AGENT MEMO"));
-    assert!(result.contains("CODE SMELL"));
+    assert!(result.contains("COMMENT/DOCSTRING DETECTED - IMMEDIATE ACTION REQUIRED"));
+    assert!(!result.contains("AGENT MEMO"));
+    assert!(!result.contains("CODE SMELL"));
 }

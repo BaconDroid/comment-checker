@@ -6,7 +6,7 @@ This product includes software developed by systemfsoftware
 Apache License, Version 2.0.
 
 The comment classifier in `src/filters.rs` — the justification allow-list
-(license header, generated file, public-API doc, non-obvious intent,
+(license header, generated file, public-API doc,
 attribution) and the code-smell kind labels (`commented-out-code`,
 `vacuous-todo`) — is a reimplementation of, and derived from reading, the
 classifier tables and predicates in that project's `src/classify.rs`.

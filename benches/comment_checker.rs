@@ -1,6 +1,5 @@
 use comment_checker::api::check_hook_input;
 use comment_checker::detector::CommentDetector;
-use comment_checker::filters::AgentMemoFilter;
 use comment_checker::models::{CommentInfo, CommentType};
 use comment_checker::output::{build_comments_xml, format_hook_message};
 use std::hint::black_box;
@@ -40,38 +39,6 @@ fn main() {
     });
     measure("detect_unsupported_extension", &mut || {
         black_box(detector.detect(black_box(PYTHON_SOURCE), black_box("sample.unknown"), true));
-    });
-
-    let filter = AgentMemoFilter;
-    let early_hit = CommentInfo::new(
-        "// Changed from old to new",
-        1,
-        "sample.py",
-        CommentType::Line,
-        false,
-    );
-    let late_hit = CommentInfo::new(
-        "// Switched from old to new",
-        1,
-        "sample.py",
-        CommentType::Line,
-        false,
-    );
-    let full_miss = CommentInfo::new(
-        "// calculate checksum before write",
-        1,
-        "sample.py",
-        CommentType::Line,
-        false,
-    );
-    measure("agent_memo_early_hit", &mut || {
-        black_box(filter.is_agent_memo(black_box(&early_hit)));
-    });
-    measure("agent_memo_late_hit", &mut || {
-        black_box(filter.is_agent_memo(black_box(&late_hit)));
-    });
-    measure("agent_memo_full_miss", &mut || {
-        black_box(filter.is_agent_memo(black_box(&full_miss)));
     });
 
     let comments: Vec<CommentInfo> = (0..200)
