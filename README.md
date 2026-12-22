@@ -281,6 +281,10 @@ message gains a trailing `[comment-checker] strip: ...` summary.
   are never flagged, so they are never removed; directives and the opt-out marker spare a comment
   unless the comment is a proven smell. A `comment-checker: allow` marker suppresses the run and
   leaves the file untouched. Flagged docstrings are removable too.
+- **Bypass markers.** A removal pass never edits a file that carries any guard/checker bypass
+  marker (`comment-guard`, `comment-checker`, `test-guard`, or `test-checker`, in `-disable-file`
+  or `: allow` form). The report runs as usual, the file is left unchanged, and the summary says
+  `skipped - bypass marker present`.
 - **Approved removals.** Removal always requires a matching entry in
   `<git root>/.comment-checker.json`: `"remove": [{"glob", "reasons", "reason"}]`. `--strip` removes a
   flagged comment only if its path matches a `glob` and its reason is in that entry's `reasons`.

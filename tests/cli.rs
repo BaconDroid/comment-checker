@@ -412,14 +412,13 @@ fn cli_given_strip_respects_the_suppression_marker() -> std::io::Result<()> {
 }
 
 #[test]
-fn cli_given_strip_ignores_a_marker_inside_a_string_literal() -> std::io::Result<()> {
-    // given: the marker text is a string literal, so it is not a comment and suppresses nothing
+fn cli_given_strip_blocks_on_marker_text_inside_a_string_literal() -> std::io::Result<()> {
+    // given: the marker text is a string literal, so it suppresses nothing, but the raw marker
+    // still blocks a removal pass
     let dir = TempDir::new("literal-marker")?;
     let file = dir.path().join("j.py");
-    std::fs::write(
-        &file,
-        "x = \"comment-checker: allow\"\n# narration here\nprint(1)\n",
-    )?;
+    let original = "x = \"comment-checker: allow\"\n# narration here\nprint(1)\n";
+    std::fs::write(&file, original)?;
     approve_removals(dir.path(), "j.py", &["unnecessary-comment"])?;
 
     // when
@@ -432,13 +431,55 @@ fn cli_given_strip_ignores_a_marker_inside_a_string_literal() -> std::io::Result
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("strip: removed 1 flagged comment(s)"),
+        stderr.contains("strip: skipped - bypass marker present"),
         "stderr: {stderr}"
     );
-    assert_eq!(
-        std::fs::read_to_string(&file)?,
-        "x = \"comment-checker: allow\"\nprint(1)\n"
-    );
+    assert_eq!(std::fs::read_to_string(&file)?, original);
+    Ok(())
+}
+
+#[test]
+fn cli_given_strip_blocks_on_any_guard_or_checker_bypass_marker() -> std::io::Result<()> {
+    let dir = TempDir::new("bypass-markers")?;
+    std::fs::create_dir_all(dir.path().join("src"))?;
+    approve_removals(dir.path(), "src/**", &["unnecessary-comment"])?;
+    for (label, marker) in [
+        ("comment-guard-allow", "# comment-guard: allow x"),
+        (
+            "comment-checker-allow",
+            "# comment-checker: allow style -- justification",
+        ),
+        ("test-guard-allow", "# test-guard: allow x"),
+        (
+            "test-checker-allow",
+            "# test-checker: allow rule -- justification",
+        ),
+        ("comment-guard-disable", "# comment-guard-disable-file"),
+        ("comment-checker-disable", "# comment-checker-disable-file"),
+        ("test-guard-disable", "# test-guard-disable-file"),
+        ("test-checker-disable", "# test-checker-disable-file"),
+    ] {
+        // given: the remove entry approves the narration if the bypass marker were absent
+        let rel = format!("src/{label}.py");
+        let file = dir.path().join(&rel);
+        let original = format!("{marker}\n# narration here\nvalue = 1\n");
+        std::fs::write(&file, &original)?;
+
+        // when
+        let output = run_checker(
+            &strip_payload(&rel, dir.path()),
+            &["--strip", "--strip-policy", "aggressive"],
+        )?;
+
+        // then: the report still blocks, but the file is unchanged and the summary says why
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(2), "{label}: {stderr}");
+        assert!(
+            stderr.contains("strip: skipped - bypass marker present"),
+            "{label} stderr: {stderr}"
+        );
+        assert_eq!(std::fs::read_to_string(&file)?, original, "{label}");
+    }
     Ok(())
 }
 

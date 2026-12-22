@@ -380,3 +380,35 @@ pub fn starts_with_ignore_ascii_case(text: &str, prefix: &str) -> bool {
         .get(..prefix.len())
         .is_some_and(|head| head.eq_ignore_ascii_case(prefix.as_bytes()))
 }
+
+/// True when `text` carries any guard or checker bypass marker, so a removal pass must not touch it.
+#[must_use]
+pub fn has_removal_blocking_marker(text: &str) -> bool {
+    const PREFIXES: &[&str] = &[
+        "comment-guard",
+        "comment-checker",
+        "test-guard",
+        "test-checker",
+    ];
+    for line in text.lines() {
+        let lower = line.to_ascii_lowercase();
+        for prefix in PREFIXES {
+            let Some(start) = lower.find(prefix) else {
+                continue;
+            };
+            let rest = lower[start + prefix.len()..].trim_start();
+            if rest.starts_with("-disable-file") {
+                return true;
+            }
+            if let Some(after) = rest.strip_prefix(':') {
+                let after = after.trim_start();
+                if let Some(tail) = after.strip_prefix("allow") {
+                    if tail.is_empty() || !tail.as_bytes()[0].is_ascii_alphanumeric() {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    false
+}
