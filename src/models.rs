@@ -56,8 +56,8 @@ impl StripPolicy {
     /// Whether a reason at this severity may be removed on its own.
     ///
     /// The ladder is identical to test-checker's: `conservative` takes only the proven tier,
-    /// `balanced` adds the adjacency-dependent medium tier, and `aggressive` takes every tier
-    /// including the residual prose and the synthetic summaries.
+    /// `balanced` adds the adjacency-dependent medium tier, and `aggressive` adds residual prose.
+    /// Synthetic summaries are never removal targets.
     #[must_use]
     pub(crate) const fn allows(self, severity: Severity) -> bool {
         match self {
