@@ -381,6 +381,29 @@ fn cli_given_strip_removes_a_flagged_docstring() -> std::io::Result<()> {
 }
 
 #[test]
+fn cli_given_strip_removes_exact_duplicate_comment_only_when_aggressive() -> std::io::Result<()> {
+    let dir = TempDir::new("duplicate-comment")?;
+    let file = dir.path().join("dup.py");
+    std::fs::write(&file, "# same\nprint(1)\n# same\nprint(2)\n")?;
+    approve_removals(dir.path(), "dup.py", &["duplicate-comment"])?;
+
+    let balanced = run_checker(&strip_payload("dup.py", dir.path()), &["--strip"])?;
+    assert_eq!(balanced.status.code(), Some(2));
+    assert_eq!(
+        std::fs::read_to_string(&file)?,
+        "# same\nprint(1)\n# same\nprint(2)\n"
+    );
+
+    let aggressive = run_aggressive_strip("dup.py", dir.path())?;
+    assert_eq!(aggressive.status.code(), Some(2));
+    assert_eq!(
+        std::fs::read_to_string(&file)?,
+        "# same\nprint(1)\nprint(2)\n"
+    );
+    Ok(())
+}
+
+#[test]
 fn cli_given_strip_spares_a_bdd_comment_and_exits_zero() -> std::io::Result<()> {
     // given: a spared class must never enter the removal set
     let dir = TempDir::new("spared")?;

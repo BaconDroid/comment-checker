@@ -7,7 +7,7 @@ use crate::detector::{CommentDetector, DetectError};
 use crate::engine::{self, null_default};
 use crate::filters::{
     CONFIG_FILE_NAME, FilterMetrics, SuppressionConfig, analyze_suppression,
-    apply_filters_with_markers, apply_min_confidence, is_config_path, is_synthetic_reason,
+    apply_filters_with_markers, apply_min_confidence, is_config_path,
 };
 use crate::language::language_for_path;
 use crate::models::StripPolicy;
@@ -529,7 +529,13 @@ fn rewrite_approved(
                 .metadata
                 .get("reason")
                 .map(String::as_str)
-                .is_some_and(is_synthetic_reason)
+                .is_some_and(|reason| {
+                    matches!(
+                        reason,
+                        crate::filters::COMMENT_VOLUME_REASON
+                            | crate::filters::NEAR_DUPLICATE_COMMENT_REASON
+                    )
+                })
         })
         .cloned()
         .partition(|comment| {
@@ -659,7 +665,9 @@ fn locate_comment(
     if let Some((start, end)) = comment.byte_span {
         if start <= end
             && end <= content.len()
-            && content.get(start..end) == Some(comment.text.as_str())
+            && (content.get(start..end) == Some(comment.text.as_str())
+                || comment.metadata.get("reason").map(String::as_str)
+                    == Some(crate::filters::DUPLICATE_COMMENT_REASON))
             && row_of(starts, start) == row
         {
             return Ok((start, end));

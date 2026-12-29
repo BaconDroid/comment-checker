@@ -996,6 +996,16 @@ fn near_duplicate(left: &[String], right: &[String]) -> bool {
     union > 0 && shared * 10 >= union * NEAR_DUPLICATE_OVERLAP_TENTHS
 }
 
+struct DuplicateSource {
+    text: String,
+    tokens: Vec<String>,
+    line: usize,
+    file_path: String,
+    comment_type: CommentType,
+    is_docstring: bool,
+    byte_span: Option<(usize, usize)>,
+}
+
 fn append_duplicate_findings(
     findings: &mut Vec<CommentInfo>,
     is_flagged: &dyn Fn(&CommentInfo) -> bool,
@@ -1014,38 +1024,34 @@ fn append_duplicate_findings(
         })
         .map(|(position, _)| position)
         .collect();
-    let sources: Vec<(String, Vec<String>, usize, String, CommentType, bool)> = source_positions
+    let sources: Vec<DuplicateSource> = source_positions
         .iter()
         .map(|&position| {
             let comment = &findings[position];
             let text = duplicate_text(comment);
             let tokens = duplicate_tokens(&text);
-            (
+            DuplicateSource {
                 text,
                 tokens,
-                comment.line_number,
-                comment.file_path.clone(),
-                comment.comment_type,
-                comment.is_docstring,
-            )
+                line: comment.line_number,
+                file_path: comment.file_path.clone(),
+                comment_type: comment.comment_type,
+                is_docstring: comment.is_docstring,
+                byte_span: comment.byte_span,
+            }
         })
         .collect();
     let mut extra = Vec::new();
-    for (index, (text, tokens, line, file_path, comment_type, is_docstring)) in
-        sources.iter().enumerate()
-    {
-        let earlier =
-            sources[..index]
-                .iter()
-                .find_map(|(other_text, other_tokens, other_line, ..)| {
-                    if other_text == text {
-                        Some((*other_line, true))
-                    } else if near_duplicate(other_tokens, tokens) {
-                        Some((*other_line, false))
-                    } else {
-                        None
-                    }
-                });
+    for (index, source) in sources.iter().enumerate() {
+        let earlier = sources[..index].iter().find_map(|other| {
+            if other.text == source.text {
+                Some((other.line, true))
+            } else if near_duplicate(&other.tokens, &source.tokens) {
+                Some((other.line, false))
+            } else {
+                None
+            }
+        });
         let Some((earlier_line, exact)) = earlier else {
             continue;
         };
@@ -1054,7 +1060,7 @@ fn append_duplicate_findings(
         } else {
             NEAR_DUPLICATE_COMMENT_REASON
         };
-        if config.exempts(file_path.as_str(), reason) {
+        if config.exempts(source.file_path.as_str(), reason) {
             continue;
         }
         // Identical text is provable, so consolidation is safe advice. A near-duplicate can
@@ -1070,15 +1076,15 @@ fn append_duplicate_findings(
             source_positions[index],
             CommentInfo {
                 text,
-                line_number: *line,
-                file_path: file_path.clone(),
-                comment_type: *comment_type,
-                is_docstring: *is_docstring,
+                line_number: source.line,
+                file_path: source.file_path.clone(),
+                comment_type: source.comment_type,
+                is_docstring: source.is_docstring,
                 metadata: std::collections::BTreeMap::from([
                     ("reason".to_owned(), reason.to_owned()),
                     ("severity".to_owned(), Severity::Low.as_str().to_owned()),
                 ]),
-                byte_span: None,
+                byte_span: source.byte_span,
                 is_public_api_doc: false,
             },
         ));

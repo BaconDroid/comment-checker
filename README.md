@@ -346,9 +346,9 @@ in `comment-checker` and `test-checker`:
 
 | Level | Removes | Use |
 |:--|:--|:--|
-| `conservative` | high severity only | the proven smells: commented-out code, vacuous TODOs |
-| `balanced` (default) | high and medium | adds medium-severity reasons when present |
-| `aggressive` | every tier | also the residual prose (`unnecessary-comment`); the synthetic summary reasons are never removal targets |
+| `conservative` | `commented-out-code`, `vacuous-todo` | the proven smells |
+| `balanced` (default) | adds medium-severity reasons | no current comment reason is medium, so this equals conservative |
+| `aggressive` | adds `unnecessary-comment` and exact `duplicate-comment` | residual prose and an approved duplicate with a real comment span; `comment-volume` and `near-duplicate-comment` are never removal targets |
 
 The ladder and the default are the same in both binaries. Because `unnecessary-comment` - the
 residual prose this hook normally targets - is a low-tier reason, `--strip` at the default
