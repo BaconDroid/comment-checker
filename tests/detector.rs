@@ -3,7 +3,7 @@ use comment_checker::filters::apply_filters;
 use comment_checker::language::language_for_path;
 use comment_checker::models::CommentType;
 
-const SMOKE_CASES: [(&str, &str, &str, CommentType); 36] = [
+const SMOKE_CASES: [(&str, &str, &str, CommentType); 38] = [
     (
         "main.py",
         "# Python comment\nx = 1",
@@ -220,6 +220,18 @@ const SMOKE_CASES: [(&str, &str, &str, CommentType); 36] = [
         "Svelte comment",
         CommentType::Block,
     ),
+    (
+        "Main.hs",
+        "{- Haskell block comment -}\nmain = pure ()",
+        "Haskell block comment",
+        CommentType::Block,
+    ),
+    (
+        "main.lua",
+        "--[[ Lua block comment ]]\nlocal x = 1",
+        "Lua block comment",
+        CommentType::Block,
+    ),
 ];
 
 #[test]
@@ -311,6 +323,35 @@ fn detect_given_rust_doc_comment_is_a_docstring() {
         docstrings[0].text.contains("Panics on bad UTF-8"),
         "{comments:?}"
     );
+}
+
+#[test]
+fn detect_given_rust_inner_and_block_doc_comments_are_docstrings() {
+    // given
+    let detector = CommentDetector::new();
+    let cases = [
+        (
+            "lib.rs",
+            "//! Crate docs.\n//! # Panics\n//! Panics on misuse.\nfn f() {}",
+            "//!",
+        ),
+        ("lib.rs", "/*! Crate block docs. */\nfn f() {}", "/*!"),
+        ("lib.rs", "/** Block docs. */\npub fn f() {}", "/**"),
+    ];
+    // when / then
+    for (path, source, prefix) in cases {
+        let comments = detector.detect(source, path, true);
+        let docstrings: Vec<_> = comments
+            .iter()
+            .filter(|comment| comment.comment_type == CommentType::Docstring)
+            .collect();
+        assert_eq!(docstrings.len(), 1, "{path}: {comments:?}");
+        assert!(docstrings[0].is_docstring, "{path}: {comments:?}");
+        assert!(
+            docstrings[0].text.trim_start().starts_with(prefix),
+            "{path}: {comments:?}"
+        );
+    }
 }
 
 #[test]
@@ -568,12 +609,39 @@ fn detect_given_exported_doc_comment_spares_only_public_declarations() {
     let cases = [
         ("lib.rs", "/// Plain doc.\npub fn f() {}", 0),
         ("lib.rs", "/** Block doc. */\npub struct S;", 0),
+        (
+            "lib.rs",
+            "//! # Panics\n//! Panics on misuse.\nfn f() {}",
+            0,
+        ),
+        ("lib.rs", "/*! # Panics\nPanics on misuse. */\nfn f() {}", 0),
+        (
+            "lib.rs",
+            "/// Exported macro.\n#[macro_export]\nmacro_rules! m { () => {} }",
+            0,
+        ),
+        ("lib.rs", "/// Local macro.\nmacro_rules! m { () => {} }", 1),
         ("lib.rs", "/// Private doc.\nfn f() {}", 1),
         ("lib.rs", "/// Crate doc.\npub(crate) fn f() {}", 1),
         ("lib.rs", "/// Private markup.\n/// # Panics\nfn f() {}", 0),
         ("app.ts", "/** Exported doc. */\nexport function f() {}", 0),
         ("app.ts", "/** Local doc. */\nfunction f() {}", 1),
         ("App.java", "/** Public doc. */\npublic class A {}", 0),
+        (
+            "App.java",
+            "interface I {\n/** Interface method doc. */\nvoid f();\n}",
+            0,
+        ),
+        (
+            "App.java",
+            "interface I {\n/** Private interface method doc. */\nprivate void f() {}\n}",
+            1,
+        ),
+        (
+            "App.java",
+            "class A {\n/** Package method doc. */\nvoid f() {}\n}",
+            1,
+        ),
         ("App.java", "/** Package doc. */\nclass A {}", 1),
         ("App.java", "/** Protected doc. */\nprotected class A {}", 1),
         ("app.py", "\"\"\"Module doc.\"\"\"\nimport os", 0),

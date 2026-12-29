@@ -7,7 +7,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use tree_sitter::{ParseOptions, ParseState, Parser, Query, QueryCursor, StreamingIterator};
 
 use crate::engine;
-use crate::language::{docstring_prefix, language_for_path};
+use crate::language::{docstring_prefixes, language_for_path};
 use crate::models::{CommentInfo, CommentType};
 
 /// Why detection produced no comments. The hook maps these to visible outcomes instead of
@@ -403,8 +403,8 @@ fn same_line_comment_block(current: &CommentInfo, next: &CommentInfo, content: &
 
 /// The leading marker of a line comment, or `None` for a block comment or a line without one.
 ///
-/// Rustdoc `///` gets its own marker so a doc block does not merge into a plain `//` block; other
-/// docstrings are block comments or string literals and never fold here.
+/// Rustdoc `///`/`//!` get their own markers so a doc block does not merge into a plain `//` block;
+/// other docstrings are block comments or string literals and never fold here.
 fn line_comment_marker(comment: &CommentInfo) -> Option<&'static str> {
     if comment.comment_type == CommentType::Block {
         return None;
@@ -412,6 +412,8 @@ fn line_comment_marker(comment: &CommentInfo) -> Option<&'static str> {
     let trimmed = comment.text.trim_start();
     let marker = if trimmed.starts_with("///") {
         "///"
+    } else if trimmed.starts_with("//!") {
+        "//!"
     } else if trimmed.starts_with("//") {
         "//"
     } else if trimmed.starts_with('#') {
@@ -421,7 +423,7 @@ fn line_comment_marker(comment: &CommentInfo) -> Option<&'static str> {
     } else {
         return None;
     };
-    if comment.comment_type == CommentType::Docstring && marker != "///" {
+    if comment.comment_type == CommentType::Docstring && !matches!(marker, "///" | "//!") {
         return None;
     }
     Some(marker)
@@ -468,7 +470,7 @@ fn capture_ranges(
                     text.to_owned(),
                     capture.node.start_byte(),
                     capture.node.end_byte(),
-                    is_public_doc_attachment(input.language_name, text, capture.node),
+                    is_public_doc_attachment(input.language_name, text, capture.node, input.source),
                 ));
             }
         }
@@ -508,8 +510,11 @@ fn captures_to_comments(
 
 fn docstrings_from_query(query: &Query, input: &CaptureInput<'_>) -> Vec<CommentInfo> {
     let mut docstrings = captures_to_comments(query, input, true);
-    if let Some(prefix) = docstring_prefix(input.language_name) {
-        docstrings.retain(|comment| comment.text.trim_start().starts_with(prefix));
+    if let Some(prefixes) = docstring_prefixes(input.language_name) {
+        docstrings.retain(|comment| {
+            let trimmed = comment.text.trim_start();
+            prefixes.iter().any(|prefix| trimmed.starts_with(prefix))
+        });
     }
     docstrings
 }
@@ -517,31 +522,52 @@ fn docstrings_from_query(query: &Query, input: &CaptureInput<'_>) -> Vec<Comment
 fn is_doc_comment(language_name: &str, text: &str) -> bool {
     let trimmed = text.trim_start();
     match language_name {
-        "rust" => trimmed.starts_with("///") || trimmed.starts_with("/**"),
+        "rust" => {
+            trimmed.starts_with("///")
+                || trimmed.starts_with("//!")
+                || trimmed.starts_with("/**")
+                || trimmed.starts_with("/*!")
+        }
         "javascript" | "typescript" | "tsx" | "java" => trimmed.starts_with("/**"),
         _ => false,
     }
 }
 
-fn is_public_doc_attachment(language_name: &str, text: &str, node: tree_sitter::Node<'_>) -> bool {
+fn is_public_doc_attachment(
+    language_name: &str,
+    text: &str,
+    node: tree_sitter::Node<'_>,
+    source: &[u8],
+) -> bool {
     if !is_doc_comment(language_name, text) {
         return false;
     }
     match language_name {
-        "rust" => rust_doc_targets_public_item(node),
+        "rust" => rust_doc_targets_public_item(node, source),
         "javascript" | "typescript" | "tsx" => jsdoc_targets_export(node),
         "java" => javadoc_targets_public_declaration(node),
         _ => false,
     }
 }
 
-fn rust_doc_targets_public_item(node: tree_sitter::Node<'_>) -> bool {
+fn rust_doc_targets_public_item(node: tree_sitter::Node<'_>, source: &[u8]) -> bool {
+    let mut macro_export = false;
     let mut sibling = node.next_named_sibling();
     while let Some(next) = sibling {
         match next.kind() {
-            "attribute_item" | "line_comment" | "block_comment" => {
+            "attribute_item" => {
+                if next
+                    .utf8_text(source)
+                    .is_ok_and(|text| text.trim() == "#[macro_export]")
+                {
+                    macro_export = true;
+                }
                 sibling = next.next_named_sibling();
             }
+            "line_comment" | "block_comment" => {
+                sibling = next.next_named_sibling();
+            }
+            "macro_definition" if macro_export => return true,
             kind => return rust_is_public_item(next, kind),
         }
     }
@@ -604,21 +630,30 @@ fn javadoc_targets_public_declaration(node: tree_sitter::Node<'_>) -> bool {
     ) {
         return false;
     }
+    let mut has_public = false;
+    let mut has_private = false;
     let mut index = 0;
     while let Some(child) = next.child(index) {
         if child.kind() == "modifiers" {
             let mut modifier_index = 0;
             while let Some(modifier) = child.child(modifier_index) {
-                if modifier.kind() == "public" {
-                    return true;
+                match modifier.kind() {
+                    "public" => has_public = true,
+                    "private" => has_private = true,
+                    _ => {}
                 }
                 modifier_index += 1;
             }
-            return false;
+            break;
         }
         index += 1;
     }
-    false
+    has_public
+        || (next.kind() == "method_declaration"
+            && !has_private
+            && next
+                .parent()
+                .is_some_and(|parent| parent.kind() == "interface_body"))
 }
 
 /// Every Python triple-quoted docstring, as one comment spanning its delimiters.
@@ -800,11 +835,16 @@ fn determine_comment_type(text: &str, node_kind: &str) -> CommentType {
     if node_kind == "block_comment" || node_kind == "multiline_comment" {
         return CommentType::Block;
     }
+    if stripped.starts_with("/*")
+        || stripped.starts_with("(*")
+        || stripped.starts_with("<!--")
+        || stripped.starts_with("{-")
+        || stripped.starts_with("--[[")
+    {
+        return CommentType::Block;
+    }
     if stripped.starts_with("//") || stripped.starts_with('#') || stripped.starts_with("--") {
         return CommentType::Line;
-    }
-    if stripped.starts_with("/*") || stripped.starts_with("(*") || stripped.starts_with("<!--") {
-        return CommentType::Block;
     }
     CommentType::Line
 }
