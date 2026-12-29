@@ -382,20 +382,39 @@ fn cli_given_strip_removes_a_flagged_docstring() -> std::io::Result<()> {
 
 #[test]
 fn cli_given_strip_removes_exact_duplicate_comment_only_when_aggressive() -> std::io::Result<()> {
+    // given: an exact duplicate comment approved for removal on its own
     let dir = TempDir::new("duplicate-comment")?;
     let file = dir.path().join("dup.py");
-    std::fs::write(&file, "# same\nprint(1)\n# same\nprint(2)\n")?;
+    let original = "# same\nprint(1)\n# same\nprint(2)\n";
+    std::fs::write(&file, original)?;
     approve_removals(dir.path(), "dup.py", &["duplicate-comment"])?;
 
+    // when / then: balanced keeps the low-tier duplicate finding and removes nothing
     let balanced = run_checker(&strip_payload("dup.py", dir.path()), &["--strip"])?;
     assert_eq!(balanced.status.code(), Some(2));
-    assert_eq!(
-        std::fs::read_to_string(&file)?,
-        "# same\nprint(1)\n# same\nprint(2)\n"
+    let balanced_stderr = String::from_utf8_lossy(&balanced.stderr);
+    assert!(
+        balanced_stderr.contains("reason=\"duplicate-comment\""),
+        "stderr: {balanced_stderr}"
     );
+    assert!(
+        balanced_stderr.contains("left untouched - kept 3 flagged comment(s) awaiting approval"),
+        "stderr: {balanced_stderr}"
+    );
+    assert_eq!(std::fs::read_to_string(&file)?, original);
 
+    // when: aggressive removes only the later duplicate comment, keeping the two prose findings
     let aggressive = run_aggressive_strip("dup.py", dir.path())?;
     assert_eq!(aggressive.status.code(), Some(2));
+    let aggressive_stderr = String::from_utf8_lossy(&aggressive.stderr);
+    assert!(
+        aggressive_stderr.contains("removed 1 flagged comment(s)"),
+        "stderr: {aggressive_stderr}"
+    );
+    assert!(
+        aggressive_stderr.contains("kept 2 flagged comment(s) awaiting approval"),
+        "stderr: {aggressive_stderr}"
+    );
     assert_eq!(
         std::fs::read_to_string(&file)?,
         "# same\nprint(1)\nprint(2)\n"
@@ -577,6 +596,33 @@ fn cli_given_strip_leaves_the_file_untouched_when_a_comment_is_ambiguous() -> st
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         stderr.contains("left untouched - flagged comment at line 1 matches more than once"),
+        "stderr: {stderr}"
+    );
+    assert_eq!(std::fs::read_to_string(&file)?, original);
+    Ok(())
+}
+
+#[test]
+fn cli_given_injected_duplicate_comment_is_kept_instead_of_aborting_strip() -> std::io::Result<()> {
+    // given: an HTML `<script>` starting on row 0 carries an exact duplicate injected comment
+    let dir = TempDir::new("injected-duplicate")?;
+    let file = dir.path().join("page.html");
+    let original = "<script>\n// retry budget is finite\nconst a = 1;\n// retry budget is finite\nconst b = 2;\n</script>\n";
+    std::fs::write(&file, original)?;
+    approve_removals(dir.path(), "page.html", &["duplicate-comment"])?;
+
+    // when
+    let output = run_aggressive_strip("page.html", dir.path())?;
+
+    // then: the injected duplicate has no host byte span, so it stays kept and nothing is rewritten
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("reason=\"duplicate-comment\""),
+        "stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("left untouched - kept 3 flagged comment(s) awaiting approval"),
         "stderr: {stderr}"
     );
     assert_eq!(std::fs::read_to_string(&file)?, original);
@@ -815,27 +861,6 @@ fn cli_given_strip_never_removes_for_the_volume_finding() -> std::io::Result<()>
         "stderr: {stderr}"
     );
     assert_eq!(std::fs::read_to_string(&file)?, expected);
-    Ok(())
-}
-
-#[test]
-fn cli_given_strip_does_not_remove_duplicate_findings() -> std::io::Result<()> {
-    // given: a file with an exact duplicate comment, and a remove entry approving the class
-    let dir = TempDir::new("duplicate")?;
-    let target = dir.0.join("tests/app.py");
-    std::fs::create_dir_all(target.parent().unwrap())?;
-    std::fs::write(
-        &target,
-        "# the retry budget is finite\nx = 1\n# the retry budget is finite\ny = 2\n",
-    )?;
-    approve_removals(&dir.0, "tests/**", &["duplicate-comment"])?;
-    // when
-    let output = run_aggressive_strip("tests/app.py", &dir.0)?;
-
-    // then: the duplicate finding is synthetic, so nothing is rewritten on its account
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("duplicate-comment"), "stderr: {stderr}");
-    assert!(!stderr.contains("removed 3"), "stderr: {stderr}");
     Ok(())
 }
 

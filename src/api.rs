@@ -506,8 +506,10 @@ fn evaluate_strip(
 
 /// Remove the flagged comments the config approves and keep the rest, summarising both.
 ///
-/// `report` lists every finding whether or not it is removed. The comment-volume finding describes
-/// the whole change rather than one comment, so it is never a removal target.
+/// `report` lists every finding whether or not it is removed. `comment-volume` and
+/// `near-duplicate-comment` describe the set rather than one comment, so they are never removal
+/// targets. An exact `duplicate-comment` finding is removable only when its host byte span still
+/// verifies; an unverifiable duplicate stays in `kept`.
 struct RemovalRequest {
     policy: StripPolicy,
     propose: bool,
@@ -522,6 +524,7 @@ fn rewrite_approved(
     removal: &RemovalRequest,
 ) -> HookCheckResult {
     let RemovalRequest { policy, propose } = *removal;
+    let starts = line_starts(content);
     let (approved, kept): (Vec<CommentInfo>, Vec<CommentInfo>) = filtered
         .iter()
         .filter(|comment| {
@@ -540,13 +543,20 @@ fn rewrite_approved(
         .cloned()
         .partition(|comment| {
             let reason = comment.metadata.get("reason").map_or("", String::as_str);
-            config.approves_removal(comment.file_path.as_str(), reason)
+            let removable = config.approves_removal(comment.file_path.as_str(), reason)
                 && comment
                     .metadata
                     .get("reason")
                     .map(String::as_str)
                     .and_then(crate::filters::severity_for_reason)
-                    .is_some_and(|severity| policy.allows(severity))
+                    .is_some_and(|severity| policy.allows(severity));
+            if !removable {
+                return false;
+            }
+            if reason == crate::filters::DUPLICATE_COMMENT_REASON {
+                return locate_comment(content, &starts, comment).is_ok();
+            }
+            true
         });
     let kept_note = format!(
         "kept {} flagged comment(s) awaiting approval in {CONFIG_FILE_NAME}",
@@ -662,16 +672,26 @@ fn locate_comment(
     comment: &CommentInfo,
 ) -> Result<(usize, usize), String> {
     let row = comment.line_number.saturating_sub(1);
+    let expected = comment
+        .span_text
+        .as_deref()
+        .unwrap_or(comment.text.as_str());
     if let Some((start, end)) = comment.byte_span {
         if start <= end
             && end <= content.len()
-            && (content.get(start..end) == Some(comment.text.as_str())
-                || comment.metadata.get("reason").map(String::as_str)
-                    == Some(crate::filters::DUPLICATE_COMMENT_REASON))
+            && content.get(start..end) == Some(expected)
             && row_of(starts, start) == row
         {
             return Ok((start, end));
         }
+    }
+    if comment.metadata.get("reason").map(String::as_str)
+        == Some(crate::filters::DUPLICATE_COMMENT_REASON)
+    {
+        return Err(format!(
+            "flagged duplicate comment at line {} has no verifiable host span",
+            comment.line_number
+        ));
     }
 
     let Some(&start_of_line) = starts.get(row) else {
@@ -684,17 +704,17 @@ fn locate_comment(
     let line = &content[start_of_line..end_of_line];
     let indent = line.len() - line.trim_start_matches([' ', '\t']).len();
     let candidate = start_of_line + indent;
-    if content[candidate..].starts_with(&comment.text) {
-        return Ok((candidate, candidate + comment.text.len()));
+    if content[candidate..].starts_with(expected) {
+        return Ok((candidate, candidate + expected.len()));
     }
 
     let mut matches = line
-        .match_indices(&comment.text)
+        .match_indices(expected)
         .map(|(index, _)| start_of_line + index);
     let found = (matches.next(), matches.next());
     match found {
-        (Some(start), None) if content[start..].starts_with(&comment.text) => {
-            Ok((start, start + comment.text.len()))
+        (Some(start), None) if content[start..].starts_with(expected) => {
+            Ok((start, start + expected.len()))
         }
         (Some(_), Some(_)) => Err(format!(
             "flagged comment at line {} matches more than once",

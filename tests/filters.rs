@@ -105,6 +105,15 @@ fn directive_filter_matches_directives_and_skips_regular_comments() {
         (line("# regular comment"), false),
         (line("# ordinary prose mentions nolint mid-sentence"), false),
         (line("// docs describe @ts-nocheck"), false),
+        // directive prefixes stop at a token boundary: longer words are prose
+        (line("# biometric login uses passkeys"), false),
+        (line("// warning: keep the retry bounded"), false),
+        (line("# allowed values are enumerated"), false),
+        (line("# forbidden paths are rejected"), false),
+        (line("// sonarqube reports this"), false),
+        (line("// codacyci reports this"), false),
+        (line("# sonar is a static analyzer"), false),
+        (line("# codacy checks the pull request"), false),
     ];
 
     // when / then
@@ -428,6 +437,47 @@ fn apply_filters_spares_justifications_and_flags_proven_smells() {
             "# if you need to skip this",
             CommentType::Line,
             Some("unnecessary-comment"),
+        ),
+        // prose punctuation, placeholders, and prose assignment values are not commented-out code
+        (
+            "# C++ bindings",
+            CommentType::Line,
+            Some("unnecessary-comment"),
+        ),
+        (
+            "# response is {json}",
+            CommentType::Line,
+            Some("unnecessary-comment"),
+        ),
+        (
+            "# total = sum of parts",
+            CommentType::Line,
+            Some("unnecessary-comment"),
+        ),
+        // real code shapes stay high-severity commented-out code
+        (
+            "# result = compute(a, b);",
+            CommentType::Line,
+            Some("commented-out-code"),
+        ),
+        ("# count++;", CommentType::Line, Some("commented-out-code")),
+        ("# count++", CommentType::Line, Some("commented-out-code")),
+        ("# if x {", CommentType::Line, Some("commented-out-code")),
+        // apostrophes in prose are not shell quoting; a quoted argument token still is
+        (
+            "# git history isn't linear",
+            CommentType::Line,
+            Some("unnecessary-comment"),
+        ),
+        (
+            "# cargo's cache is shared",
+            CommentType::Line,
+            Some("unnecessary-comment"),
+        ),
+        (
+            "# git commit -m \"msg\"",
+            CommentType::Line,
+            Some("commented-out-code"),
         ),
     ];
 

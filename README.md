@@ -165,8 +165,10 @@ content - the whole `Write` content, or the edited fragment for `Edit`/`MultiEdi
 comments that would otherwise be proven violations. It is an escape hatch for the analyzed content,
 not a per-line one, and it is not read from the rest of the file on an edit.
 
-A marker counts only when it is a comment the detector reports: the marker text inside a string
-literal suppresses nothing and is not reported as a marker. Two forms are valid:
+A marker counts only when it is a comment the detector reports (including comment-syntax
+docstrings such as Rust `///`, `//!`, and `/*!`); the marker text inside a string-literal docstring
+such as Python's triple quotes suppresses nothing and is not reported as a marker. Two forms are
+valid:
 
 - `comment-checker: allow` - suppresses the whole analyzed fragment.
 - `comment-checker: allow <reason-class> -- <justification>` - suppresses the whole analyzed
@@ -190,8 +192,8 @@ every reported comment is a `<comment>` element with a `reason` attribute:
 | `vacuous-todo` | a comment starting with `TODO`/`FIXME`; the rule does not judge whether the task is actionable |
 | `unnecessary-comment` | the default: no spare rule matched |
 | `comment-volume` | more than 20 flagged comments in one change, reported once (low severity) at the first of them, in addition to their own findings; spared, config-exempt, and marker comments do not count, and `--strip` never treats it as a removal target |
-| `duplicate-comment` | a later comment repeats an earlier flagged comment after case and whitespace normalization; cites the earlier line, low severity, never a `--strip` target |
-| `near-duplicate-comment` | a later comment repeats at least 80% of the tokens of an earlier flagged one (shared token floor of 6); cites the earlier line, low severity, never a `--strip` target |
+| `duplicate-comment` | a later comment repeats an earlier flagged comment after case and whitespace normalization; cites the earlier line, low severity; `--strip` removes it only at `aggressive` policy with an approved `remove` entry and a verified host span, otherwise it is kept |
+| `near-duplicate-comment` | a later comment repeats at least 80% of the tokens (symmetric multiset intersection) of an earlier flagged one (shared token floor of 6); cites the earlier line, low severity, never a `--strip` target |
 | `allow-added` | the comment is a suppression marker on a line this change added, so it suppresses nothing |
 | `allow-invalid` | the comment is a malformed suppression marker: unknown reason class, no `--`, or an empty justification |
 | `config-edited` | the change writes `<git root>/.comment-checker.json`; reported for every `Write`/`Edit`/`MultiEdit` of that file, whatever it contains, and never exempted by it |
@@ -207,13 +209,13 @@ difference between fail-open and a silent pass), and [`NOTICE`](NOTICE) for upst
 
 The fixed lists are in source, not an external vocabulary file:
 
-- Detection (`src/filters.rs`): `TODO_PREFIXES` is `todo`, `fixme`. `CODE_KEYWORDS` pairs a code keyword (`if `, `else `, `for `, `while `, `return `, `var `, `let `, `const `, `func `, `fn `, `class `, `def `, `import `, `from `, `print`, `fmt.`, `console.`, `package `, `use `, `pub `, `throw `, `raise `, `echo `, `require(`, `select `, `insert `, `update `, `delete `, `typeof `, `async `, `await `, `std::`, `self.`, `this.`) with code punctuation or an assignment shape; `CODE_SHAPE_PUNCTUATION` is `=>`, `:=`, `++`, `{`, `}`. `SQL_KEYWORD_PAIRS` is `insert`/`into`, `update`/`set`, `delete`/`from`, `create`/`table`, `alter`/`table`, `drop`/`table` (plus a narrow `select ... from` shape); `SHELL_COMMANDS` followed by a quoted argument covers `echo`, `printf`, `cat`, `grep`, `sed`, `awk`, `curl`, `wget`, `rm`, `cp`, `mv`, `mkdir`, `chmod`, `touch`, `git`, `npm`, `cargo`. Comment markers strip one leading `<!--`, `--[[`, `/*`, `(*`, `{-`, `//`, `#`, `--`, or `*`, and matching trailing `-->`, `]]`, `*)`, `-}`, or `*/`. A comment body is also read as code when it starts with `#include`/`#define` or is a simple annotated assignment such as `x: int = 1`.
+- Detection (`src/filters.rs`): `TODO_PREFIXES` is `todo`, `fixme`. `CODE_KEYWORDS` pairs a code keyword (`if `, `else `, `for `, `while `, `return `, `var `, `let `, `const `, `func `, `fn `, `class `, `def `, `import `, `from `, `print`, `fmt.`, `console.`, `package `, `use `, `pub `, `throw `, `raise `, `echo `, `require(`, `select `, `insert `, `update `, `delete `, `typeof `, `async `, `await `, `std::`, `self.`, `this.`) with code punctuation or an assignment shape (a whitespace-separated prose value such as `sum of parts` is not an assignment); `CODE_SHAPE_PUNCTUATION` is `=>` and `:=`, while `++` counts as an increment (not the `C++` language name) and braces count only alongside code keywords or `; ( ) = :`. `SQL_KEYWORD_PAIRS` is `insert`/`into`, `update`/`set`, `delete`/`from`, `create`/`table`, `alter`/`table`, `drop`/`table` (plus a narrow `select ... from` shape); `SHELL_COMMANDS` followed by an argument token that opens with a quote covers `echo`, `printf`, `cat`, `grep`, `sed`, `awk`, `curl`, `wget`, `rm`, `cp`, `mv`, `mkdir`, `chmod`, `touch`, `git`, `npm`, `cargo`. Comment markers strip one leading `<!--`, `--[[`, `/*`, `(*`, `{-`, `//`, `#`, `--`, or `*`, and matching trailing `-->`, `]]`, `*)`, `-}`, or `*/`. A comment body is also read as code when it starts with `#include`/`#define` or is a simple annotated assignment such as `x: int = 1`.
 - Spared as BDD (`src/engine.rs`): `given`, `when`, `then`, `arrange`, `act`, `assert`, `when & then`, `when&then`.
 - Spared as directives (`src/engine.rs`): `type:`, `noqa`, `pyright:`, `ruff:`, `mypy:`, `pylint:`, `flake8:`, `pyre:`, `pytype:`, `eslint-disable`, `eslint-ignore`, `prettier-ignore`, `ts-ignore`, `ts-expect-error`, `clippy:`, `allow`, `deny`, `warn`, `forbid`, `@ts-nocheck`, `golangci-lint:`, `nolint`, `fmt:`, `shellcheck`, `istanbul`, `gosec`, `staticcheck`, `tslint`, `stylelint`, `noinspection`, `pragma:`, `yaml-language-server`, `biome`, `sonar`, `codacy`.
 - Structurally spared (`src/filters.rs`): license markers (`spdx-license-identifier`, `copyright`, `licensed under`, `permission is hereby granted`, `all rights reserved`, `redistribution and use`, `gnu general public license`, `apache license`, `mit license`, `bsd license`, `mozilla public license`, `@license`, `@preserve`); generated markers (`do not edit`, `auto-generated`, `autogenerated`, `code generated`, `generated by`, `@generated`, `automatically generated`); attribution markers (`@author`, `@copyright`, `adapted from`, `based on`, `ported from`, `credit`, `@see`, `@link`) and leading prefixes (`ref:`, `source:`); doc markup (`@param`, `@returns`, `@return`, `@throws`, `@raises`, `@exception`, `@example`, `@see`, `@author`, `@deprecated`, `@since`, `@type`, `@typedef`, `@property`, `# examples`, `# panics`, `# errors`, `# safety`, `:param`, `:return:`, `:rtype:`, `:raises:`, `:type`, `args:`, `returns:`, `raises:`, `yields:`, `attributes:`, `@brief`, `@details`, `@note`, `@warning`).
 - A suppression marker is `comment-checker: allow`; its optional classes are `license-header`, `generated-file`, `public-api-doc`, `attribution`, `bdd`, `directive`, `shebang`.
 
-A required `:`/`@`/phrase boundary keeps directive and attribution words from sparing ordinary prose. The prose/intent labels (`AgentMemo`, `RestatesCode`, `NarratesControlFlow`, `NonObviousIntent`) from related tools are intentionally not separate reasons here; unmatched prose is `unnecessary-comment`.
+A directive prefix must end at a token boundary (end of text or a byte that is not ASCII alphanumeric or `_`), bare `sonar`/`codacy` also need their `:`/`-` separator, and attribution phrases require their `:`/`@`/phrase boundary, so longer words and bare product-name prose such as `biometric`, `warning:`, `allowed`, `forbidden`, `sonar prose`, `codacy prose`, `sonarqube`, and `codacyci` are not spared. The prose/intent labels (`AgentMemo`, `RestatesCode`, `NarratesControlFlow`, `NonObviousIntent`) from related tools are intentionally not separate reasons here; unmatched prose is `unnecessary-comment`.
 
 ### Opt-in HEAD baseline
 
@@ -310,7 +312,9 @@ message gains a trailing `[comment-checker] strip: ...` summary.
   Structural justifications (license, generated, public-API/attribution), BDD markers and shebangs
   are never flagged, so they are never removed; directives and the opt-out marker spare a comment
   unless the comment is a proven smell. A `comment-checker: allow` marker suppresses the run and
-  leaves the file untouched. Flagged docstrings are removable too.
+  leaves the file untouched. Flagged docstrings are removable too. `comment-volume` and
+  `near-duplicate-comment` findings are never removal targets; an exact `duplicate-comment` is a
+  candidate only with a verified host byte span, and an unverifiable duplicate stays kept.
 - **Bypass markers.** A removal pass never edits a file that carries any guard/checker bypass
   marker (`comment-guard`, `comment-checker`, `test-guard`, or `test-checker`, in `-disable-file`
   or `: allow` form). The report runs as usual, the file is left unchanged, and the summary says
@@ -328,9 +332,10 @@ message gains a trailing `[comment-checker] strip: ...` summary.
   trailing comment removes the comment and the whitespace before it, keeping the code and the line
   ending. A block comment or docstring removes its span; a line left empty by that removal is
   dropped. Everything else stays byte-identical.
-- **All-or-nothing.** The stripped content is built in memory and written once. If a flagged comment
-  cannot be located unambiguously in the on-disk content, or the write fails, the file is left
-  untouched and the summary says why.
+- **All-or-nothing.** The stripped content is built in memory and written once. An unverifiable
+  duplicate is kept rather than aborting the pass; if any other flagged comment cannot be located
+  unambiguously in the on-disk content, or the write fails, the file is left untouched and the
+  summary says why.
 
 ```bash
 comment-checker --strip < hook.json
@@ -348,7 +353,7 @@ in `comment-checker` and `test-checker`:
 |:--|:--|:--|
 | `conservative` | `commented-out-code`, `vacuous-todo` | the proven smells |
 | `balanced` (default) | adds medium-severity reasons | no current comment reason is medium, so this equals conservative |
-| `aggressive` | adds `unnecessary-comment` and exact `duplicate-comment` | residual prose and an approved duplicate with a real comment span; `comment-volume` and `near-duplicate-comment` are never removal targets |
+| `aggressive` | adds `unnecessary-comment` and exact `duplicate-comment` | residual prose and an approved duplicate with a verified host span (unverifiable duplicates stay kept); `comment-volume` and `near-duplicate-comment` are never removal targets |
 
 The ladder and the default are the same in both binaries. Because `unnecessary-comment` - the
 residual prose this hook normally targets - is a low-tier reason, `--strip` at the default
@@ -368,8 +373,9 @@ before the run.
 - only structure acquits: a rationale comment phrased without license, generated, public-API
   doc attachment or markup, or attribution is reported as `unnecessary-comment`, however useful
   the prose. The structural justifications, directives, BDD markers, shebangs, and the opt-out
-  marker are the whole spare set. A comment starting with `allow` passes the directive filter
-  unless it is a proven smell.
+  marker are the whole spare set. A comment starting with a directive prefix at a token boundary
+  (such as `allow` or `noqa:`, not `allowed`) passes the directive filter unless it is a proven
+  smell.
 - detection is per comment node, with a consecutive same-marker line-comment block folded into
   one comment. A comment that only makes sense next to code the hook never sees still lands in the
   default `unnecessary-comment` bucket.

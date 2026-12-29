@@ -109,7 +109,14 @@ impl CommentDetector {
         let source = content.as_bytes();
         let tree = parse_with_runtime(&runtime, source, file_path)?;
 
-        let mut comments = extract(&runtime, &tree, content, file_path, 0, include_docstrings);
+        let mut comments = extract(
+            &runtime,
+            &tree,
+            content,
+            file_path,
+            CaptureScope::HOST,
+            include_docstrings,
+        );
         collect_injected_comments(
             &runtime,
             &tree,
@@ -280,7 +287,7 @@ fn extract(
     tree: &tree_sitter::Tree,
     content: &str,
     file_path: &str,
-    row_offset: usize,
+    scope: CaptureScope,
     include_docstrings: bool,
 ) -> Vec<CommentInfo> {
     let input = CaptureInput {
@@ -288,14 +295,14 @@ fn extract(
         source: content.as_bytes(),
         file_path,
         language_name: &runtime.name,
-        row_offset,
+        scope,
     };
     let mut comments = captures_to_comments(&runtime.comment_query, &input, false);
     if include_docstrings {
         let docstrings = runtime.docstring_query.as_ref().map_or_else(
             || {
                 if runtime.name == "python" {
-                    python_docstrings(content, tree, file_path, row_offset)
+                    python_docstrings(content, tree, file_path, scope)
                 } else {
                     Vec::new()
                 }
@@ -314,12 +321,46 @@ fn extract(
     comments
 }
 
+/// Whether a capture indexes the host file or injected text embedded in it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CaptureOrigin {
+    Host,
+    Injected,
+}
+
+impl CaptureOrigin {
+    const fn is_host(self) -> bool {
+        matches!(self, Self::Host)
+    }
+}
+
+/// Where a capture lives: host row offset and whether its bytes index host or injected text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct CaptureScope {
+    row_offset: usize,
+    origin: CaptureOrigin,
+}
+
+impl CaptureScope {
+    const HOST: Self = Self {
+        row_offset: 0,
+        origin: CaptureOrigin::Host,
+    };
+
+    const fn injected(row_offset: usize) -> Self {
+        Self {
+            row_offset,
+            origin: CaptureOrigin::Injected,
+        }
+    }
+}
+
 struct CaptureInput<'a> {
     tree: &'a tree_sitter::Tree,
     source: &'a [u8],
     file_path: &'a str,
     language_name: &'a str,
-    row_offset: usize,
+    scope: CaptureScope,
 }
 
 /// Land a docstring capture on the range the comment query already found.
@@ -443,7 +484,7 @@ fn detects_injected(
         &tree,
         content,
         file_path,
-        row_offset,
+        CaptureScope::injected(row_offset),
         include_docstrings,
     ))
 }
@@ -494,14 +535,14 @@ fn captures_to_comments(
             };
             let mut comment = CommentInfo::new(
                 text,
-                row + 1 + input.row_offset,
+                row + 1 + input.scope.row_offset,
                 input.file_path,
                 comment_type,
                 force_docstring,
             );
             // An injected range indexes the injected text, not the host file the removal pass
             // edits, so only a host capture carries a usable span.
-            comment.byte_span = (input.row_offset == 0).then_some((start, end));
+            comment.byte_span = input.scope.origin.is_host().then_some((start, end));
             comment.is_public_api_doc = is_public_api_doc;
             comment
         })
@@ -664,7 +705,7 @@ fn python_docstrings(
     content: &str,
     tree: &tree_sitter::Tree,
     file_path: &str,
-    row_offset: usize,
+    scope: CaptureScope,
 ) -> Vec<CommentInfo> {
     let public_spans = python_public_docstring_spans(tree, content.as_bytes());
     let mut comments = Vec::new();
@@ -695,12 +736,12 @@ fn python_docstrings(
         // `locate_comment` rejects a comment whose bytes do not match its text exactly.
         let mut comment = CommentInfo::new(
             &content[start..end],
-            content[..start].matches('\n').count() + 1 + row_offset,
+            content[..start].matches('\n').count() + 1 + scope.row_offset,
             file_path,
             CommentType::Docstring,
             true,
         );
-        if row_offset == 0 {
+        if scope.origin.is_host() {
             comment.byte_span = Some((start, end));
         }
         comment.is_public_api_doc = public_spans.contains(&(start, end));

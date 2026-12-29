@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::Deserialize;
 
@@ -48,10 +48,25 @@ impl DirectiveFilter {
         let stripped = engine::strip_one_prefix(comment.text.trim(), &["#", "//", "/*", "--"]);
         let unmarked = stripped.strip_prefix('@').map_or(stripped, str::trim_start);
         engine::DIRECTIVE_PREFIXES.iter().any(|directive| {
-            engine::starts_with_ignore_ascii_case(stripped, directive)
-                || engine::starts_with_ignore_ascii_case(unmarked, directive)
+            matches_directive(stripped, directive) || matches_directive(unmarked, directive)
         })
     }
+}
+
+fn matches_directive(text: &str, directive: &str) -> bool {
+    if !engine::starts_with_ignore_ascii_case(text, directive) {
+        return false;
+    }
+    let next = text.as_bytes().get(directive.len()).copied();
+    if next.is_some_and(|byte| byte.is_ascii_alphanumeric() || byte == b'_') {
+        return false;
+    }
+    // Bare product names only read as directives with their separator (`sonar-disable`,
+    // `codacy: ignore`), so prose that merely starts with them is not spared.
+    if matches!(directive, "sonar" | "codacy") {
+        return next.is_some_and(|byte| matches!(byte, b':' | b'-'));
+    }
+    true
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -139,7 +154,11 @@ fn trim_comment_terminator(text: &str) -> &str {
 /// Python docstrings are string literals, so marker text inside them is text, not a comment. The
 /// JavaScript/Java docstrings come from the grammar's comment query and keep comment syntax.
 fn is_comment_node(comment: &CommentInfo) -> bool {
-    comment.comment_type != CommentType::Docstring || comment.text.trim_start().starts_with("/**")
+    if comment.comment_type != CommentType::Docstring {
+        return true;
+    }
+    let trimmed = comment.text.trim_start();
+    trimmed.starts_with("//") || trimmed.starts_with("/*")
 }
 
 /// The marker-level outcome for one analyzed fragment.
@@ -294,10 +313,10 @@ const CODE_KEYWORDS: &[&str] = &[
     "async ", "await ", "std::", "self.", "this.",
 ];
 
-/// Punctuation that, on its own, reads as code (arrows, compound operators, braces). `;`, `--` and
-/// `==` are deliberately absent: they are common in prose and in directive descriptions (`-- reason`,
+/// Punctuation that, on its own, reads as code (arrows and compound operators). `;`, `--` and `==`
+/// are deliberately absent: they are common in prose and in directive descriptions (`-- reason`,
 /// `; note`), so they cannot prove a line is commented-out code.
-const CODE_SHAPE_PUNCTUATION: &[&str] = &["=>", ":=", "++", "{", "}"];
+const CODE_SHAPE_PUNCTUATION: &[&str] = &["=>", ":="];
 
 const COMMENT_MARKERS: &[&str] = &["<!--", "--[[", "/*", "(*", "{-", "//", "#", "--", "*"];
 const COMMENT_CLOSERS: &[&str] = &["-->", "]]", "*)", "-}", "*/"];
@@ -369,13 +388,51 @@ fn is_identifier(text: &str) -> bool {
         && text.chars().all(|c| c.is_alphanumeric() || c == '_')
 }
 
+/// Whether an assignment right-hand side looks like a code value rather than a prose phrase.
+///
+/// A single token (``1``, ``x``, ``foo()``) or one carrying code punctuation is a value; a
+/// whitespace-separated phrase made only of words (`sum of parts`) is prose.
+fn rhs_looks_like_code_value(rhs: &str) -> bool {
+    if !rhs.chars().any(char::is_whitespace) {
+        return true;
+    }
+    rhs.chars().any(|character| {
+        matches!(
+            character,
+            '(' | ')'
+                | '['
+                | ']'
+                | '{'
+                | '}'
+                | ';'
+                | ','
+                | '"'
+                | '\''
+                | '.'
+                | ':'
+                | '+'
+                | '-'
+                | '*'
+                | '/'
+                | '%'
+                | '<'
+                | '>'
+                | '='
+                | '!'
+                | '&'
+                | '|'
+                | '^'
+        )
+    })
+}
+
 fn looks_like_assignment(text: &str) -> bool {
     let Some(index) = assignment_equal_index(text) else {
         return false;
     };
     let lhs = text[..index].trim();
     let rhs = text[index + 1..].trim();
-    if rhs.is_empty() {
+    if rhs.is_empty() || !rhs_looks_like_code_value(rhs) {
         return false;
     }
     let path_char = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '[' | ']' | '*' | '&');
@@ -408,9 +465,7 @@ fn looks_like_annotated_assignment(text: &str) -> bool {
         && annotation
             .chars()
             .all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '[' | ']' | ','));
-    let simple_value = !rhs.chars().any(char::is_whitespace)
-        || matches!(rhs.chars().next(), Some('"' | '\'' | '[' | '{' | '('));
-    is_identifier(name) && annotation_shape && simple_value
+    is_identifier(name) && annotation_shape && rhs_looks_like_code_value(rhs)
 }
 
 fn looks_like_preprocessor(stripped: &str) -> bool {
@@ -481,7 +536,34 @@ fn looks_like_shell_command(stripped: &str) -> bool {
         return false;
     }
     let rest = stripped.strip_prefix(command).unwrap_or_default();
-    rest.contains('"') || rest.contains('\'')
+    // A quote must open an argument token: apostrophes inside prose (`isn't`, `cargo's`) are not
+    // shell quoting.
+    rest.split_whitespace()
+        .any(|argument| argument.starts_with('"') || argument.starts_with('\''))
+}
+
+fn has_increment_punctuation(text: &str) -> bool {
+    text.match_indices("++").any(|(index, _)| {
+        let token_start = text[..index]
+            .rfind(char::is_whitespace)
+            .map_or(0, |position| position + 1);
+        let before = &text[token_start..index];
+        let next = text[index + 2..].chars().next();
+        let boundary = next.is_none_or(|c| !c.is_alphanumeric() && c != '_');
+        // `C++` names the language; other increments remain code-shaped.
+        boundary && !before.eq_ignore_ascii_case("c")
+    })
+}
+
+fn has_code_braces(text: &str) -> bool {
+    (text.contains('{') || text.contains('}'))
+        && (any_starts(text, CODE_KEYWORDS) || any_contains(text, &[";", "(", ")", "=", ":"]))
+}
+
+fn has_code_shape_punctuation(text: &str) -> bool {
+    any_contains(text, CODE_SHAPE_PUNCTUATION)
+        || has_increment_punctuation(text)
+        || has_code_braces(text)
 }
 
 fn is_license(comment: &CommentInfo) -> bool {
@@ -512,7 +594,7 @@ fn is_code_shaped(stripped: &str) -> bool {
         || looks_like_preprocessor(stripped)
         || looks_like_sql(stripped)
         || looks_like_shell_command(stripped)
-        || any_contains(stripped, CODE_SHAPE_PUNCTUATION)
+        || has_code_shape_punctuation(stripped)
         || (any_starts(stripped, CODE_KEYWORDS)
             && any_contains(stripped, &[";", "(", ")", "=", ":"]))
 }
@@ -956,6 +1038,7 @@ pub(crate) fn apply_filters_with_markers(
                         ("severity".to_owned(), Severity::Low.as_str().to_owned()),
                     ]),
                     byte_span: None,
+                    span_text: None,
                     is_public_api_doc: false,
                 };
                 findings.insert(first + 1, volume);
@@ -986,10 +1069,17 @@ fn near_duplicate(left: &[String], right: &[String]) -> bool {
     if left.len() < NEAR_DUPLICATE_TOKEN_FLOOR || right.len() < NEAR_DUPLICATE_TOKEN_FLOOR {
         return false;
     }
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for token in right {
+        *counts.entry(token.as_str()).or_default() += 1;
+    }
     let mut shared = 0;
     for token in left {
-        if right.contains(token) {
-            shared += 1;
+        if let Some(count) = counts.get_mut(token.as_str()) {
+            if *count > 0 {
+                *count -= 1;
+                shared += 1;
+            }
         }
     }
     let union = left.len() + right.len() - shared;
@@ -998,6 +1088,7 @@ fn near_duplicate(left: &[String], right: &[String]) -> bool {
 
 struct DuplicateSource {
     text: String,
+    raw_text: String,
     tokens: Vec<String>,
     line: usize,
     file_path: String,
@@ -1032,6 +1123,7 @@ fn append_duplicate_findings(
             let tokens = duplicate_tokens(&text);
             DuplicateSource {
                 text,
+                raw_text: comment.text.clone(),
                 tokens,
                 line: comment.line_number,
                 file_path: comment.file_path.clone(),
@@ -1085,6 +1177,7 @@ fn append_duplicate_findings(
                     ("severity".to_owned(), Severity::Low.as_str().to_owned()),
                 ]),
                 byte_span: source.byte_span,
+                span_text: Some(source.raw_text.clone()),
                 is_public_api_doc: false,
             },
         ));

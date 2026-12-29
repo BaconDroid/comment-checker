@@ -325,6 +325,91 @@ fn check_hook_input_given_marker_with_an_unknown_class_reports_allow_invalid() {
 }
 
 #[test]
+fn check_hook_input_given_rust_docstring_marker_participates_in_suppression() {
+    // given: rustdoc forms that keep comment syntax (`///`, `//!`, `/*!`)
+    let valid = [
+        ("///", "/// comment-checker: allow\npub fn f() {}\n"),
+        ("//!", "//! comment-checker: allow\nfn main() {}\n"),
+        ("/*!", "/*! comment-checker: allow */\nfn main() {}\n"),
+    ];
+    let invalid = [
+        (
+            "///",
+            "/// comment-checker: allow not-a-class -- because\npub fn f() {}\n",
+        ),
+        (
+            "//!",
+            "//! comment-checker: allow not-a-class -- because\nfn main() {}\n",
+        ),
+        (
+            "/*!",
+            "/*! comment-checker: allow not-a-class -- because */\nfn main() {}\n",
+        ),
+    ];
+    // when / then: a valid marker in a doc comment suppresses; an invalid one is reported
+    for (label, content) in valid {
+        let payload = serde_json::json!({
+            "tool_name": "Write",
+            "tool_input": { "file_path": "lib.rs", "content": content },
+        })
+        .to_string();
+        let result = check_hook_input(&payload, "");
+        assert_eq!(result.exit_code, 0, "{label}: {}", result.message);
+    }
+    for (label, content) in invalid {
+        let payload = serde_json::json!({
+            "tool_name": "Write",
+            "tool_input": { "file_path": "lib.rs", "content": content },
+        })
+        .to_string();
+        let result = check_hook_input(&payload, "");
+        assert_eq!(result.exit_code, 2, "{label}: {}", result.message);
+        assert!(
+            result.message.contains("reason=\"allow-invalid\""),
+            "{label}: {}",
+            result.message
+        );
+    }
+    // a Python string-literal docstring keeps no comment syntax, so its marker text is inert
+    let literal = serde_json::json!({
+        "tool_name": "Write",
+        "tool_input": {
+            "file_path": "a.py",
+            "content": "\"\"\"comment-checker: allow\"\"\"\n# narration\nx = 1\n",
+        },
+    })
+    .to_string();
+    let result = check_hook_input(&literal, "");
+    assert_eq!(result.exit_code, 2, "{}", result.message);
+    assert!(!result.message.contains("Suppressed"), "{}", result.message);
+}
+
+#[test]
+fn check_hook_input_given_repeated_tokens_does_not_report_near_duplicate_asymmetrically() {
+    // given: one repeated-token comment and one mixed-token comment, in both orders
+    let contents = [
+        "# the the the the the the\nx = 1\n# the one two three four five\ny = 2\n",
+        "# the one two three four five\nx = 1\n# the the the the the the\ny = 2\n",
+    ];
+
+    // when / then: token overlap is a symmetric multiset intersection, so neither order matches
+    for content in contents {
+        let result = check_hook_input(&duplicate_payload(content, None), "");
+        assert_eq!(result.exit_code, 2, "{}", result.message);
+        assert!(
+            !result.message.contains("near-duplicate-comment"),
+            "{}",
+            result.message
+        );
+        assert!(
+            !result.message.contains("reason=\"duplicate-comment\""),
+            "{}",
+            result.message
+        );
+    }
+}
+
+#[test]
 fn check_hook_input_given_mapped_but_unshipped_grammar_skips_visibly() {
     // given: the pack maps these paths, but this binary compiles no grammar for them
     let cases = [
