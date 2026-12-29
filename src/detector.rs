@@ -7,7 +7,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 use tree_sitter::{ParseOptions, ParseState, Parser, Query, QueryCursor, StreamingIterator};
 
 use crate::engine;
-use crate::language::{docstring_prefix, language_for_path};
+use crate::language::{docstring_prefixes, language_for_path};
 use crate::models::{CommentInfo, CommentType};
 
 /// Why detection produced no comments. The hook maps these to visible outcomes instead of
@@ -109,7 +109,14 @@ impl CommentDetector {
         let source = content.as_bytes();
         let tree = parse_with_runtime(&runtime, source, file_path)?;
 
-        let mut comments = extract(&runtime, &tree, content, file_path, 0, include_docstrings);
+        let mut comments = extract(
+            &runtime,
+            &tree,
+            content,
+            file_path,
+            CaptureScope::HOST,
+            include_docstrings,
+        );
         collect_injected_comments(
             &runtime,
             &tree,
@@ -280,7 +287,7 @@ fn extract(
     tree: &tree_sitter::Tree,
     content: &str,
     file_path: &str,
-    row_offset: usize,
+    scope: CaptureScope,
     include_docstrings: bool,
 ) -> Vec<CommentInfo> {
     let input = CaptureInput {
@@ -288,14 +295,14 @@ fn extract(
         source: content.as_bytes(),
         file_path,
         language_name: &runtime.name,
-        row_offset,
+        scope,
     };
     let mut comments = captures_to_comments(&runtime.comment_query, &input, false);
     if include_docstrings {
         let docstrings = runtime.docstring_query.as_ref().map_or_else(
             || {
                 if runtime.name == "python" {
-                    python_docstrings(content, tree, file_path, row_offset)
+                    python_docstrings(content, tree, file_path, scope)
                 } else {
                     Vec::new()
                 }
@@ -314,12 +321,46 @@ fn extract(
     comments
 }
 
+/// Whether a capture indexes the host file or injected text embedded in it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CaptureOrigin {
+    Host,
+    Injected,
+}
+
+impl CaptureOrigin {
+    const fn is_host(self) -> bool {
+        matches!(self, Self::Host)
+    }
+}
+
+/// Where a capture lives: host row offset and whether its bytes index host or injected text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct CaptureScope {
+    row_offset: usize,
+    origin: CaptureOrigin,
+}
+
+impl CaptureScope {
+    const HOST: Self = Self {
+        row_offset: 0,
+        origin: CaptureOrigin::Host,
+    };
+
+    const fn injected(row_offset: usize) -> Self {
+        Self {
+            row_offset,
+            origin: CaptureOrigin::Injected,
+        }
+    }
+}
+
 struct CaptureInput<'a> {
     tree: &'a tree_sitter::Tree,
     source: &'a [u8],
     file_path: &'a str,
     language_name: &'a str,
-    row_offset: usize,
+    scope: CaptureScope,
 }
 
 /// Land a docstring capture on the range the comment query already found.
@@ -403,8 +444,8 @@ fn same_line_comment_block(current: &CommentInfo, next: &CommentInfo, content: &
 
 /// The leading marker of a line comment, or `None` for a block comment or a line without one.
 ///
-/// Rustdoc `///` gets its own marker so a doc block does not merge into a plain `//` block; other
-/// docstrings are block comments or string literals and never fold here.
+/// Rustdoc `///`/`//!` get their own markers so a doc block does not merge into a plain `//` block;
+/// other docstrings are block comments or string literals and never fold here.
 fn line_comment_marker(comment: &CommentInfo) -> Option<&'static str> {
     if comment.comment_type == CommentType::Block {
         return None;
@@ -412,6 +453,8 @@ fn line_comment_marker(comment: &CommentInfo) -> Option<&'static str> {
     let trimmed = comment.text.trim_start();
     let marker = if trimmed.starts_with("///") {
         "///"
+    } else if trimmed.starts_with("//!") {
+        "//!"
     } else if trimmed.starts_with("//") {
         "//"
     } else if trimmed.starts_with('#') {
@@ -421,7 +464,7 @@ fn line_comment_marker(comment: &CommentInfo) -> Option<&'static str> {
     } else {
         return None;
     };
-    if comment.comment_type == CommentType::Docstring && marker != "///" {
+    if comment.comment_type == CommentType::Docstring && !matches!(marker, "///" | "//!") {
         return None;
     }
     Some(marker)
@@ -441,7 +484,7 @@ fn detects_injected(
         &tree,
         content,
         file_path,
-        row_offset,
+        CaptureScope::injected(row_offset),
         include_docstrings,
     ))
 }
@@ -468,7 +511,7 @@ fn capture_ranges(
                     text.to_owned(),
                     capture.node.start_byte(),
                     capture.node.end_byte(),
-                    is_public_doc_attachment(input.language_name, text, capture.node),
+                    is_public_doc_attachment(input.language_name, text, capture.node, input.source),
                 ));
             }
         }
@@ -492,14 +535,14 @@ fn captures_to_comments(
             };
             let mut comment = CommentInfo::new(
                 text,
-                row + 1 + input.row_offset,
+                row + 1 + input.scope.row_offset,
                 input.file_path,
                 comment_type,
                 force_docstring,
             );
             // An injected range indexes the injected text, not the host file the removal pass
             // edits, so only a host capture carries a usable span.
-            comment.byte_span = (input.row_offset == 0).then_some((start, end));
+            comment.byte_span = input.scope.origin.is_host().then_some((start, end));
             comment.is_public_api_doc = is_public_api_doc;
             comment
         })
@@ -508,8 +551,11 @@ fn captures_to_comments(
 
 fn docstrings_from_query(query: &Query, input: &CaptureInput<'_>) -> Vec<CommentInfo> {
     let mut docstrings = captures_to_comments(query, input, true);
-    if let Some(prefix) = docstring_prefix(input.language_name) {
-        docstrings.retain(|comment| comment.text.trim_start().starts_with(prefix));
+    if let Some(prefixes) = docstring_prefixes(input.language_name) {
+        docstrings.retain(|comment| {
+            let trimmed = comment.text.trim_start();
+            prefixes.iter().any(|prefix| trimmed.starts_with(prefix))
+        });
     }
     docstrings
 }
@@ -517,31 +563,52 @@ fn docstrings_from_query(query: &Query, input: &CaptureInput<'_>) -> Vec<Comment
 fn is_doc_comment(language_name: &str, text: &str) -> bool {
     let trimmed = text.trim_start();
     match language_name {
-        "rust" => trimmed.starts_with("///") || trimmed.starts_with("/**"),
+        "rust" => {
+            trimmed.starts_with("///")
+                || trimmed.starts_with("//!")
+                || trimmed.starts_with("/**")
+                || trimmed.starts_with("/*!")
+        }
         "javascript" | "typescript" | "tsx" | "java" => trimmed.starts_with("/**"),
         _ => false,
     }
 }
 
-fn is_public_doc_attachment(language_name: &str, text: &str, node: tree_sitter::Node<'_>) -> bool {
+fn is_public_doc_attachment(
+    language_name: &str,
+    text: &str,
+    node: tree_sitter::Node<'_>,
+    source: &[u8],
+) -> bool {
     if !is_doc_comment(language_name, text) {
         return false;
     }
     match language_name {
-        "rust" => rust_doc_targets_public_item(node),
+        "rust" => rust_doc_targets_public_item(node, source),
         "javascript" | "typescript" | "tsx" => jsdoc_targets_export(node),
         "java" => javadoc_targets_public_declaration(node),
         _ => false,
     }
 }
 
-fn rust_doc_targets_public_item(node: tree_sitter::Node<'_>) -> bool {
+fn rust_doc_targets_public_item(node: tree_sitter::Node<'_>, source: &[u8]) -> bool {
+    let mut macro_export = false;
     let mut sibling = node.next_named_sibling();
     while let Some(next) = sibling {
         match next.kind() {
-            "attribute_item" | "line_comment" | "block_comment" => {
+            "attribute_item" => {
+                if next
+                    .utf8_text(source)
+                    .is_ok_and(|text| text.trim() == "#[macro_export]")
+                {
+                    macro_export = true;
+                }
                 sibling = next.next_named_sibling();
             }
+            "line_comment" | "block_comment" => {
+                sibling = next.next_named_sibling();
+            }
+            "macro_definition" if macro_export => return true,
             kind => return rust_is_public_item(next, kind),
         }
     }
@@ -604,21 +671,30 @@ fn javadoc_targets_public_declaration(node: tree_sitter::Node<'_>) -> bool {
     ) {
         return false;
     }
+    let mut has_public = false;
+    let mut has_private = false;
     let mut index = 0;
     while let Some(child) = next.child(index) {
         if child.kind() == "modifiers" {
             let mut modifier_index = 0;
             while let Some(modifier) = child.child(modifier_index) {
-                if modifier.kind() == "public" {
-                    return true;
+                match modifier.kind() {
+                    "public" => has_public = true,
+                    "private" => has_private = true,
+                    _ => {}
                 }
                 modifier_index += 1;
             }
-            return false;
+            break;
         }
         index += 1;
     }
-    false
+    has_public
+        || (next.kind() == "method_declaration"
+            && !has_private
+            && next
+                .parent()
+                .is_some_and(|parent| parent.kind() == "interface_body"))
 }
 
 /// Every Python triple-quoted docstring, as one comment spanning its delimiters.
@@ -629,7 +705,7 @@ fn python_docstrings(
     content: &str,
     tree: &tree_sitter::Tree,
     file_path: &str,
-    row_offset: usize,
+    scope: CaptureScope,
 ) -> Vec<CommentInfo> {
     let public_spans = python_public_docstring_spans(tree, content.as_bytes());
     let mut comments = Vec::new();
@@ -660,12 +736,12 @@ fn python_docstrings(
         // `locate_comment` rejects a comment whose bytes do not match its text exactly.
         let mut comment = CommentInfo::new(
             &content[start..end],
-            content[..start].matches('\n').count() + 1 + row_offset,
+            content[..start].matches('\n').count() + 1 + scope.row_offset,
             file_path,
             CommentType::Docstring,
             true,
         );
-        if row_offset == 0 {
+        if scope.origin.is_host() {
             comment.byte_span = Some((start, end));
         }
         comment.is_public_api_doc = public_spans.contains(&(start, end));
@@ -800,11 +876,16 @@ fn determine_comment_type(text: &str, node_kind: &str) -> CommentType {
     if node_kind == "block_comment" || node_kind == "multiline_comment" {
         return CommentType::Block;
     }
+    if stripped.starts_with("/*")
+        || stripped.starts_with("(*")
+        || stripped.starts_with("<!--")
+        || stripped.starts_with("{-")
+        || stripped.starts_with("--[[")
+    {
+        return CommentType::Block;
+    }
     if stripped.starts_with("//") || stripped.starts_with('#') || stripped.starts_with("--") {
         return CommentType::Line;
-    }
-    if stripped.starts_with("/*") || stripped.starts_with("(*") || stripped.starts_with("<!--") {
-        return CommentType::Block;
     }
     CommentType::Line
 }

@@ -56,8 +56,9 @@ impl StripPolicy {
     /// Whether a reason at this severity may be removed on its own.
     ///
     /// The ladder is identical to test-checker's: `conservative` takes only the proven tier,
-    /// `balanced` adds the adjacency-dependent medium tier, and `aggressive` takes every tier
-    /// including the residual prose and the synthetic summaries.
+    /// `balanced` adds the adjacency-dependent medium tier, and `aggressive` adds residual prose
+    /// and exact `duplicate-comment` findings with a verified host span. `comment-volume` and
+    /// `near-duplicate-comment` summaries are never removal targets.
     #[must_use]
     pub(crate) const fn allows(self, severity: Severity) -> bool {
         match self {
@@ -101,6 +102,10 @@ pub struct CommentInfo {
     // it to edit the exact node. None when the span is relative to injected text, not the host.
     #[serde(skip)]
     pub(crate) byte_span: Option<(usize, usize)>,
+    // Off the wire: the source comment text when `text` is a synthesized report message, so a
+    // duplicate's span can be verified against the host content.
+    #[serde(skip)]
+    pub(crate) span_text: Option<String>,
     #[serde(skip)]
     pub(crate) is_public_api_doc: bool,
 }
@@ -122,6 +127,7 @@ impl CommentInfo {
             is_docstring,
             metadata: BTreeMap::new(),
             byte_span: None,
+            span_text: None,
             is_public_api_doc: false,
         }
     }

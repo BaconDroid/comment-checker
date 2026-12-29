@@ -57,6 +57,7 @@ pub(crate) fn format_config_edit_message(file_path: &str) -> String {
         is_docstring: false,
         metadata: BTreeMap::from([("reason".to_owned(), "config-edited".to_owned())]),
         byte_span: None,
+        span_text: None,
         is_public_api_doc: false,
     };
     let mut output =

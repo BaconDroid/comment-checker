@@ -40,6 +40,22 @@ pub const DIRECTIVE_PREFIXES: &[&str] = &[
     "deny",
     "warn",
     "forbid",
+    "@ts-nocheck",
+    "golangci-lint:",
+    "nolint",
+    "fmt:",
+    "shellcheck",
+    "istanbul",
+    "gosec",
+    "staticcheck",
+    "tslint",
+    "stylelint",
+    "noinspection",
+    "pragma:",
+    "yaml-language-server",
+    "biome",
+    "sonar",
+    "codacy",
 ];
 
 /// The per-language comment query, shared by both repos' detectors.

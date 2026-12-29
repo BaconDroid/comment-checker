@@ -7,12 +7,12 @@ pub fn language_for_path(file_path: &str) -> Option<&'static str> {
     tree_sitter_language_pack::has_language(name).then_some(name)
 }
 
-pub(crate) fn docstring_prefix(name: &str) -> Option<&'static str> {
+pub(crate) fn docstring_prefixes(name: &str) -> Option<&'static [&'static str]> {
     match name {
-        // Rust's `///` is rustdoc markup: the contract sections (`# Panics`, `# Safety`)
-        // listed in DOC_MARKUP only mean anything when it counts as a docstring.
-        "rust" => Some("///"),
-        "javascript" | "typescript" | "tsx" | "java" => Some("/**"),
+        // Rust's `///`, `//!`, `/**`, and `/*!` are rustdoc markup: the contract sections
+        // (`# Panics`, `# Safety`) listed in DOC_MARKUP only mean anything in a docstring.
+        "rust" => Some(&["///", "//!", "/**", "/*!"]),
+        "javascript" | "typescript" | "tsx" | "java" => Some(&["/**"]),
         _ => None,
     }
 }
@@ -32,6 +32,7 @@ pub(crate) fn docstring_query(name: &str) -> Option<&'static str> {
         "rust" => Some(
             r"
 		(line_comment) @rustdoc
+		(block_comment) @rustdoc
 	",
         ),
         _ => None,
